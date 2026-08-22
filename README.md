@@ -132,3 +132,5 @@ Current Playwright flows cover:
 - The backend expects `FRONTEND_URL` (comma-separated origins in production) for CORS/CSRF configuration.
 
 Edit
+
+> Replit push action test: README update verified.
