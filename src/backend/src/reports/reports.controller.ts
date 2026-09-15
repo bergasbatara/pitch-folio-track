@@ -47,4 +47,16 @@ export class ReportsController {
   ) {
     return this.reportsService.getBalanceSnapshot(req.user.sub, companyId, asOf);
   }
+
+  @Get("ratios")
+  @PlanRequired("professional")
+  getRatios(
+    @Req() req: { user: { sub: string } },
+    @Param("companyId") companyId: string,
+    @Query("from") from: string,
+    @Query("to") to: string,
+    @Query("asOf") asOf?: string,
+  ) {
+    return this.reportsService.getFinancialRatios(req.user.sub, companyId, from, to, asOf);
+  }
 }

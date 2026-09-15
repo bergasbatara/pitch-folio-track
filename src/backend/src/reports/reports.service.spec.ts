@@ -109,6 +109,45 @@ describe("ReportsService", () => {
     expect(snapshot.categories.totalLiabilities + snapshot.categories.totalEquity).toBe(9000);
   });
 
+  it("calculates financial ratios from posted profit and balance-sheet journal lines", async () => {
+    const { service, prisma } = makeService();
+    prisma.companyMember.findUnique.mockResolvedValue({ role: "owner" });
+
+    const rangeLines = [
+      { debit: 0, credit: 1000, account: { id: "sales", code: "4001", name: "Penjualan", type: "revenue", normalBalance: "credit" } },
+      { debit: 400, credit: 0, account: { id: "cogs", code: "5002", name: "HPP", type: "expense", normalBalance: "debit" } },
+      { debit: 200, credit: 0, account: { id: "operating", code: "6100", name: "Beban Operasional", type: "expense", normalBalance: "debit" } },
+      { debit: 50, credit: 0, account: { id: "interest", code: "6200", name: "Beban Bunga Bank", type: "expense", normalBalance: "debit" } },
+      { debit: 50, credit: 0, account: { id: "tax", code: "6300", name: "Beban Pajak Penghasilan", type: "expense", normalBalance: "debit" } },
+      { debit: 100, credit: 0, account: { id: "depreciation", code: "6001", name: "Beban Penyusutan", type: "expense", normalBalance: "debit" } },
+    ];
+    const balanceLines = [
+      ...rangeLines,
+      { debit: 500, credit: 0, account: { id: "cash", code: "1001", name: "Kas", type: "asset", normalBalance: "debit" } },
+      { debit: 300, credit: 0, account: { id: "receivable", code: "1101", name: "Piutang Usaha", type: "asset", normalBalance: "debit" } },
+      { debit: 200, credit: 0, account: { id: "inventory", code: "1201", name: "Persediaan", type: "asset", normalBalance: "debit" } },
+      { debit: 1000, credit: 0, account: { id: "fixed", code: "1301", name: "Aset Tetap", type: "asset", normalBalance: "debit" } },
+      { debit: 0, credit: 100, account: { id: "accDep", code: "1401", name: "Akumulasi Penyusutan", type: "asset", normalBalance: "credit" } },
+      { debit: 0, credit: 200, account: { id: "payable", code: "2001", name: "Hutang Usaha", type: "liability", normalBalance: "credit" } },
+      { debit: 0, credit: 300, account: { id: "bankShort", code: "2201", name: "Utang Bank Jangka Pendek", type: "liability", normalBalance: "credit" } },
+      { debit: 0, credit: 400, account: { id: "bankLong", code: "2301", name: "Utang Bank Jangka Panjang", type: "liability", normalBalance: "credit" } },
+      { debit: 0, credit: 100, account: { id: "leasing", code: "2401", name: "Utang Leasing", type: "liability", normalBalance: "credit" } },
+      { debit: 0, credit: 700, account: { id: "capital", code: "3001", name: "Modal", type: "equity", normalBalance: "credit" } },
+    ];
+    prisma.journalLine.findMany.mockResolvedValueOnce(rangeLines).mockResolvedValueOnce(balanceLines);
+
+    const ratios = await service.getFinancialRatios("user-1", "company-1", "2026-01-01", "2026-12-31");
+    expect(ratios.liquidity.currentRatioPct).toBeCloseTo(200);
+    expect(ratios.liquidity.cashRatioPct).toBeCloseTo(100);
+    expect(ratios.debtManagement.netWorkingCapital).toBe(500);
+    expect(ratios.debtManagement.debtToEquity).toBeCloseTo(1000 / 900);
+    expect(ratios.debtManagement.interestCoverageRatio).toBeCloseTo(6);
+    expect(ratios.debtManagement.interestBearingDebtToEbitda).toBeCloseTo(2);
+    expect(ratios.profitability.grossProfitMarginPct).toBeCloseTo(60);
+    expect(ratios.profitability.ebitdaMarginPct).toBeCloseTo(40);
+    expect(ratios.profitability.roaPct).toBeCloseTo((200 / 1900) * 100);
+  });
+
   it("rejects invalid report dates", async () => {
     const { service, prisma } = makeService();
     prisma.companyMember.findUnique.mockResolvedValue({ role: "owner" });
