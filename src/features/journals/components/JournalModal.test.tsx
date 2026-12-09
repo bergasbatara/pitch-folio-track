@@ -1,10 +1,11 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { JournalModal } from "./JournalModal";
 
 vi.mock("@/components/ui/dialog", () => ({
   Dialog: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
   DialogContent: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+  DialogDescription: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
   DialogHeader: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
   DialogTitle: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
 }));
@@ -60,7 +61,7 @@ describe("JournalModal", () => {
       />,
     );
 
-    expect(screen.getByText(/Akan disimpan sebagai Draft/i)).toBeInTheDocument();
+    expect(screen.getByText(/Akan disimpan sebagai Draf/i)).toBeInTheDocument();
     expect(screen.getByText(/\+ Baris Kredit Penyeimbang/i)).toBeInTheDocument();
   });
 

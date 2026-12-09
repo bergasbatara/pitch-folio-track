@@ -64,16 +64,16 @@ export function JournalModal({ isOpen, onClose, onSubmit, accounts, entry }: Jou
       <DialogContent className="sm:max-w-[760px] bg-card border-border max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle className="text-foreground">
-            {entry ? 'Edit Jurnal Penyesuaian' : 'Tambah Jurnal Penyesuaian'}
+            {entry ? 'Ubah Jurnal Penyesuaian' : 'Tambah Jurnal Penyesuaian'}
           </DialogTitle>
           <DialogDescription>
-            Gunakan form ini hanya untuk koreksi, reklasifikasi, atau penyesuaian akhir periode. Transaksi operasional sebaiknya dibalik dari modul asalnya.
+            Gunakan formulir ini hanya untuk koreksi, reklasifikasi, atau penyesuaian akhir periode. Transaksi operasional sebaiknya dibalik dari modul asalnya.
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="rounded-lg border border-primary/20 bg-primary/5 p-3 text-sm text-muted-foreground">
             Jurnal akan <span className="font-medium text-foreground">langsung diposting</span> bila total Debit dan Kredit seimbang.
-            Jika belum seimbang, jurnal disimpan sebagai <span className="font-medium text-foreground">Draft</span> sampai dilengkapi.
+            Jika belum seimbang, jurnal disimpan sebagai <span className="font-medium text-foreground">Draf</span> sampai dilengkapi.
           </div>
           <div className="grid grid-cols-2 gap-4">
             <div className="space-y-2">
@@ -149,7 +149,7 @@ export function JournalModal({ isOpen, onClose, onSubmit, accounts, entry }: Jou
                   <span className="flex items-center gap-2 text-amber-600 dark:text-amber-400">
                     <AlertCircle className="h-4 w-4" />
                     Selisih Rp{Math.abs(totalDebit - totalCredit).toLocaleString('id-ID')}
-                    {totalDebit < totalCredit ? ' (perlu Debit tambahan)' : ' (perlu Kredit tambahan)'}. Akan disimpan sebagai Draft.
+                    {totalDebit < totalCredit ? ' (perlu Debit tambahan)' : ' (perlu Kredit tambahan)'}. Akan disimpan sebagai Draf.
                   </span>
                 )}
                 {totalDebit < totalCredit && (

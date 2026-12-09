@@ -2,6 +2,8 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/u
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Badge } from '@/components/ui/badge';
 import { JournalEntry } from '../types';
+import { getDisplayTotals } from '../lib/journalDisplayTotals';
+import { getJournalSourceLabel } from '../lib/journalSourceLabel';
 
 interface JournalDetailModalProps {
   isOpen: boolean;
@@ -12,20 +14,20 @@ interface JournalDetailModalProps {
 export function JournalDetailModal({ isOpen, onClose, entry }: JournalDetailModalProps) {
   if (!entry) return null;
 
-  const totalDebit = entry.lines.reduce((s, l) => s + l.debit, 0);
-  const totalCredit = entry.lines.reduce((s, l) => s + l.credit, 0);
+  const { totalDebit, totalCredit } = getDisplayTotals(entry);
   const fmt = (v: number) => v > 0 ? `Rp${v.toLocaleString('id-ID')}` : '-';
 
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
-      <DialogContent className="sm:max-w-[600px] bg-card border-border">
+      <DialogContent aria-describedby={undefined} className="sm:max-w-[600px] bg-card border-border">
         <DialogHeader>
           <DialogTitle className="text-foreground">Detail Jurnal</DialogTitle>
         </DialogHeader>
         <div className="space-y-4">
           <div className="flex gap-4 text-sm">
             <div><span className="text-muted-foreground">Tanggal:</span> {new Date(entry.date).toLocaleDateString('id-ID')}</div>
-            {entry.source && <Badge variant="secondary">{entry.source}</Badge>}
+            <Badge variant="secondary">{getJournalSourceLabel(entry.source)}</Badge>
+            {entry.status === 'draft' && <Badge variant="outline">Draf</Badge>}
           </div>
           {entry.memo && <p className="text-sm text-muted-foreground">{entry.memo}</p>}
 
@@ -47,8 +49,8 @@ export function JournalDetailModal({ isOpen, onClose, entry }: JournalDetailModa
               ))}
               <TableRow className="font-bold">
                 <TableCell>Total</TableCell>
-                <TableCell className="text-right">{fmt(totalDebit)}</TableCell>
-                <TableCell className="text-right">{fmt(totalCredit)}</TableCell>
+                <TableCell className="text-right">Rp{totalDebit.toLocaleString('id-ID')}</TableCell>
+                <TableCell className="text-right">Rp{totalCredit.toLocaleString('id-ID')}</TableCell>
               </TableRow>
             </TableBody>
           </Table>

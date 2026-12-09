@@ -13,6 +13,7 @@ import { JournalDetailModal } from '../components/JournalDetailModal';
 import { JournalEntry, JournalFormData } from '../types';
 import { useToast } from '@/components/ui/use-toast';
 import { useErrorToast } from '@/shared/hooks/useErrorToast';
+import { getJournalSourceLabel } from '../lib/journalSourceLabel';
 import { getDisplayTotalsForEntries } from '../lib/journalDisplayTotals';
 import { TransactionReversalDialog } from '@/shared';
 import { formatDateId } from '@/shared/lib/date';
@@ -50,9 +51,15 @@ export default function Journals() {
     return (
       (e.memo ?? '').toLowerCase().includes(q) ||
       (e.source ?? '').toLowerCase().includes(q) ||
+      getJournalSourceLabel(e.source).toLowerCase().includes(q) ||
       e.lines.some((line) => `${line.account.code} ${line.account.name}`.toLowerCase().includes(q))
     );
   });
+
+  const { totalDebit, totalCredit } = getDisplayTotalsForEntries(filtered.filter((entry) => entry.status !== 'draft'));
+  const draftEntries = filtered.filter((entry) => entry.status === 'draft');
+  const draftTotals = getDisplayTotalsForEntries(draftEntries);
+  const fmt = (value: number) => `Rp${value.toLocaleString('id-ID')}`;
 
   const handleSubmit = async (data: JournalFormData) => {
     try {
@@ -87,7 +94,7 @@ export default function Journals() {
     if (!reversingEntry) return;
     try {
       await reverseEntry(reversingEntry.id);
-      toast({ title: 'Jurnal Dibalik', description: 'Entry reversal berhasil dibuat dan diposting.' });
+      toast({ title: 'Jurnal Dibalik', description: 'Jurnal pembalikan berhasil dibuat dan diposting.' });
       setReversingEntry(null);
     } catch (err: any) {
       toast({ title: 'Gagal', description: err.message, variant: 'destructive' });
@@ -113,37 +120,35 @@ export default function Journals() {
             <TabsTrigger value="all">Semua</TabsTrigger>
             <TabsTrigger value="operational">Operasional</TabsTrigger>
             <TabsTrigger value="adjustment">Penyesuaian</TabsTrigger>
-            <TabsTrigger value="reversal">Reversal</TabsTrigger>
+            <TabsTrigger value="reversal">Pembalikan</TabsTrigger>
           </TabsList>
         </Tabs>
 
-        {(() => {
-          // Keep summary in sync with what the table is currently showing (search-filtered).
-          const { totalDebit, totalCredit: totalKredit } = getDisplayTotalsForEntries(filtered);
-          const fmt = (v: number) => `Rp${v.toLocaleString('id-ID')}`;
-          return (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div className="bg-card rounded-xl border border-border p-5 flex items-center gap-4">
-                <div className="h-12 w-12 rounded-lg bg-primary/10 text-primary flex items-center justify-center">
-                  <ArrowDownCircle className="h-6 w-6" />
-                </div>
-                <div>
-                  <p className="text-sm text-muted-foreground">Total Debit</p>
-                  <p className="text-2xl font-bold text-foreground">{fmt(totalDebit)}</p>
-                </div>
-              </div>
-              <div className="bg-card rounded-xl border border-border p-5 flex items-center gap-4">
-                <div className="h-12 w-12 rounded-lg bg-amber-500/10 text-amber-600 dark:text-amber-400 flex items-center justify-center">
-                  <ArrowUpCircle className="h-6 w-6" />
-                </div>
-                <div>
-                  <p className="text-sm text-muted-foreground">Total Kredit</p>
-                  <p className="text-2xl font-bold text-foreground">{fmt(totalKredit)}</p>
-                </div>
-              </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div className="bg-card rounded-xl border border-border p-5 flex items-center gap-4">
+            <div className="h-12 w-12 rounded-lg bg-primary/10 text-primary flex items-center justify-center">
+              <ArrowDownCircle className="h-6 w-6" />
             </div>
-          );
-        })()}
+            <div>
+              <p className="text-sm text-muted-foreground">Total Debit Diposting</p>
+              <p className="text-2xl font-bold text-foreground">{fmt(totalDebit)}</p>
+            </div>
+          </div>
+          <div className="bg-card rounded-xl border border-border p-5 flex items-center gap-4">
+            <div className="h-12 w-12 rounded-lg bg-amber-500/10 text-amber-600 dark:text-amber-400 flex items-center justify-center">
+              <ArrowUpCircle className="h-6 w-6" />
+            </div>
+            <div>
+              <p className="text-sm text-muted-foreground">Total Kredit Diposting</p>
+              <p className="text-2xl font-bold text-foreground">{fmt(totalCredit)}</p>
+            </div>
+          </div>
+        </div>
+        {draftEntries.length > 0 && (
+          <p className="text-sm text-muted-foreground">
+            Total Draf — Debit {fmt(draftTotals.totalDebit)}, Kredit {fmt(draftTotals.totalCredit)}
+          </p>
+        )}
 
         <div className="relative max-w-sm">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
@@ -168,15 +173,18 @@ export default function Journals() {
       <TransactionReversalDialog
         open={!!reversingEntry}
         onOpenChange={(open) => { if (!open) setReversingEntry(null); }}
-        title="Reverse Jurnal Penyesuaian"
-        description="Jurnal penyesuaian yang sudah diposting tidak diedit atau dihapus langsung. Sistem akan membuat entry reversal agar audit trail tetap lengkap."
+        title="Balik Jurnal Penyesuaian"
+        description="Jurnal penyesuaian yang sudah diposting tidak diedit atau dihapus langsung. Sistem akan membuat jurnal pembalikan untuk menjaga jejak audit."
         transactionLabel={reversingEntry?.memo ?? reversingEntry?.id ?? '-'}
         transactionDate={reversingEntry ? formatDateId(reversingEntry.date) : undefined}
         impactLines={[
-          'Entry asli tetap tersimpan sebagai posted untuk kebutuhan audit.',
-          'Sistem membuat jurnal reversal baru dengan debit dan kredit dibalik per baris.',
+          'Jurnal asli tetap berstatus diposting untuk kebutuhan audit.',
+          'Sistem menukar debit dan kredit pada setiap baris jurnal pembalikan.',
           'Koreksi lanjutan dicatat sebagai jurnal penyesuaian baru di periode yang masih terbuka.',
         ]}
+        confirmLabel="Buat Jurnal Pembalikan"
+        warningText="Jurnal yang sudah diposting dikoreksi melalui pembalikan."
+        impactTitle="Dampak Pembalikan"
         onConfirm={handleReverse}
         isSubmitting={isMutating}
       />

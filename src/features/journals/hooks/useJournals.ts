@@ -23,7 +23,7 @@ export function useJournals(companyId?: string) {
   }, [companyId, runLoad]);
 
   const addEntry = useCallback(async (data: JournalFormData) => {
-    if (!companyId) throw new Error('Missing company');
+    if (!companyId) throw new Error('Perusahaan belum dipilih');
     const created = await runMutate(async () => {
       return fetchJson<JournalEntry>(`/companies/${companyId}/journals`, {
         method: 'POST',
@@ -35,28 +35,19 @@ export function useJournals(companyId?: string) {
   }, [companyId, runMutate]);
 
   const updateEntry = useCallback(async (id: string, data: JournalFormData) => {
-    if (!companyId) throw new Error('Missing company');
-    const previous = entries.find((e) => e.id === id);
+    if (!companyId) throw new Error('Perusahaan belum dipilih');
     const updated = await runMutate(async () => {
       return fetchJson<JournalEntry>(`/companies/${companyId}/journals/${id}`, {
         method: 'PATCH',
         body: JSON.stringify(data),
       });
-    }, {
-      apply: () => setEntries((prev) => prev.map((e) => (
-        e.id === id ? { ...e, ...data } as JournalEntry : e
-      ))),
-      rollback: () => {
-        if (!previous) return;
-        setEntries((prev) => prev.map((e) => (e.id === id ? previous : e)));
-      },
     });
     setEntries((prev) => prev.map((e) => (e.id === id ? updated : e)));
     return updated;
-  }, [companyId, entries, runMutate]);
+  }, [companyId, runMutate]);
 
   const deleteEntry = useCallback(async (id: string) => {
-    if (!companyId) throw new Error('Missing company');
+    if (!companyId) throw new Error('Perusahaan belum dipilih');
     const previous = entries;
     await runMutate(async () => {
       await fetchJson(`/companies/${companyId}/journals/${id}`, {
@@ -69,7 +60,7 @@ export function useJournals(companyId?: string) {
   }, [companyId, entries, runMutate]);
 
   const reverseEntry = useCallback(async (id: string) => {
-    if (!companyId) throw new Error('Missing company');
+    if (!companyId) throw new Error('Perusahaan belum dipilih');
     const created = await runMutate(async () => {
       return fetchJson<JournalEntry>(`/companies/${companyId}/journals/${id}/reverse`, {
         method: 'POST',
@@ -91,7 +82,7 @@ const fetchJson = async <T,>(path: string, options: RequestInit): Promise<T> => 
     credentials: 'include',
   });
   if (!response.ok) {
-    let message = 'Request failed';
+    let message = 'Permintaan jurnal gagal';
     try { const body = await response.json(); message = body.message ?? message; } catch {}
     throw new Error(message);
   }

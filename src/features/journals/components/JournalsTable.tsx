@@ -3,6 +3,7 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Eye, Pencil, Trash2, ArrowRightLeft } from 'lucide-react';
 import { JournalEntry } from '../types';
+import { getJournalSourceLabel } from '../lib/journalSourceLabel';
 import { getDisplayTotals } from '../lib/journalDisplayTotals';
 
 interface JournalsTableProps {
@@ -12,20 +13,6 @@ interface JournalsTableProps {
   onDelete: (id: string) => void;
   onReverse: (entry: JournalEntry) => void;
 }
-
-const SOURCE_LABELS: Record<string, string> = {
-  sale: 'Penjualan',
-  purchase: 'Pembelian',
-  fixed_asset: 'Aset Tetap',
-  receivable: 'Piutang',
-  receivable_payment: 'Pembayaran Piutang',
-  payable: 'Hutang',
-  payable_payment: 'Pembayaran Hutang',
-  depreciation: 'Penyusutan',
-  tax: 'Pajak',
-  opening_balance_item_le: 'Saldo Awal L/E',
-  journal_reversal: 'Reversal',
-};
 
 export function JournalsTable({ entries, onView, onEdit, onDelete, onReverse }: JournalsTableProps) {
   if (!entries.length) {
@@ -50,7 +37,6 @@ export function JournalsTable({ entries, onView, onEdit, onDelete, onReverse }: 
         {entries.map((e) => {
           const { totalDebit, totalCredit } = getDisplayTotals(e);
           const isReversal = e.source === 'journal_reversal';
-          const isOperational = !!e.source && !isReversal;
           const isDraftManual = !e.source && e.status === 'draft';
           const isPostedManual = !e.source && e.status === 'posted';
           return (
@@ -58,13 +44,10 @@ export function JournalsTable({ entries, onView, onEdit, onDelete, onReverse }: 
               <TableCell>{new Date(e.date).toLocaleDateString('id-ID')}</TableCell>
               <TableCell className="max-w-[200px] truncate">{e.memo ?? '-'}</TableCell>
               <TableCell>
-                {isOperational ? (
-                  <Badge variant="secondary">{SOURCE_LABELS[e.source!] ?? e.source}</Badge>
-                ) : isReversal ? (
-                  <Badge variant="destructive">Reversal</Badge>
-                ) : (
-                  <Badge variant="outline">Penyesuaian</Badge>
-                )}
+                <Badge variant={isReversal ? 'destructive' : e.source ? 'secondary' : 'outline'}>
+                  {getJournalSourceLabel(e.source)}
+                </Badge>
+                {e.status === 'draft' && <Badge variant="outline" className="ml-2">Draf</Badge>}
               </TableCell>
               <TableCell className="text-right">{fmt(totalDebit)}</TableCell>
               <TableCell className="text-right">{fmt(totalCredit)}</TableCell>
@@ -73,12 +56,12 @@ export function JournalsTable({ entries, onView, onEdit, onDelete, onReverse }: 
                   <Button size="icon" variant="ghost" onClick={() => onView(e)} title="Lihat"><Eye className="h-4 w-4" /></Button>
                   {isDraftManual ? (
                     <>
-                      <Button size="icon" variant="ghost" onClick={() => onEdit(e)} title="Edit"><Pencil className="h-4 w-4" /></Button>
+                      <Button size="icon" variant="ghost" onClick={() => onEdit(e)} title="Ubah"><Pencil className="h-4 w-4" /></Button>
                       <Button size="icon" variant="ghost" onClick={() => onDelete(e.id)} className="text-destructive hover:text-destructive" title="Hapus"><Trash2 className="h-4 w-4" /></Button>
                     </>
                   ) : null}
                   {isPostedManual ? (
-                    <Button size="icon" variant="ghost" onClick={() => onReverse(e)} title="Reverse">
+                    <Button size="icon" variant="ghost" onClick={() => onReverse(e)} title="Balik Jurnal">
                       <ArrowRightLeft className="h-4 w-4" />
                     </Button>
                   ) : null}
