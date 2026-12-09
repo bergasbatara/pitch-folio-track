@@ -14,6 +14,7 @@ import {
   CashChart,
   TopSellingProducts
 } from '@/features/dashboard/components';
+import { FundraisingContact } from '@/features/dashboard/components/FundraisingContact';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Badge } from '@/components/ui/badge';
 import { RefreshCw } from 'lucide-react';
@@ -58,11 +59,13 @@ export default function Index() {
 
   return (
     <MainLayout>
-      <div className="page-header">
-        <h1 className="page-title">Ringkasan Bisnis</h1>
-        <p className="page-description">Pantau kesehatan keuangan usaha Anda dalam satu tampilan.</p>
+      <div className="page-header flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <h1 className="page-title">Ringkasan Bisnis</h1>
+          <p className="page-description">Pantau kesehatan keuangan usaha Anda dalam satu tampilan.</p>
+        </div>
+        <FundraisingContact />
       </div>
-
 
       <Tabs defaultValue="ringkasan" className="mb-6">
         <TabsList className="bg-transparent border-b border-border rounded-none w-full justify-start gap-4 h-auto p-0">
