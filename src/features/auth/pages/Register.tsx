@@ -1,3 +1,5 @@
+import { BrandMark } from '@/components/BrandMark';
+import { brand } from '@/lib/brand';
 import { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
@@ -7,7 +9,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from '@/components/ui/card';
 import { useToast } from '@/components/ui/use-toast';
-import { UserPlus, Mail, Lock, User } from 'lucide-react';
+import { Mail, Lock, User } from 'lucide-react';
 
 const PASSWORD_POLICY_MESSAGE =
   'Password minimal 8 karakter dan harus mengandung huruf besar, huruf kecil, angka, dan simbol.';
@@ -70,12 +72,11 @@ export function RegisterPage() {
     <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-background to-muted p-4">
       <Card className="w-full max-w-md">
         <CardHeader className="text-center">
-          <div className="mx-auto mb-4 h-12 w-12 rounded-full bg-primary flex items-center justify-center">
-            <UserPlus className="h-6 w-6 text-primary-foreground" />
-          </div>
+          <BrandMark className="mx-auto mb-1" />
+          <p className="text-sm font-medium text-muted-foreground">{brand.name}</p>
           <CardTitle className="text-2xl">Buat Akun Baru</CardTitle>
           <CardDescription>
-            Daftar untuk mulai menggunakan aplikasi
+            Daftar untuk mulai mengelola pembukuan Anda
           </CardDescription>
         </CardHeader>
         <CardContent>

@@ -1,3 +1,5 @@
+import { BrandMark } from '@/components/BrandMark';
+import { brand } from '@/lib/brand';
 import { useNavigate } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -33,11 +35,9 @@ export function WelcomePage() {
     <div className="min-h-screen bg-gradient-to-br from-primary/5 via-background to-secondary/5 flex items-center justify-center p-4">
       <div className="w-full max-w-4xl">
         <div className="text-center mb-8">
-          <div className="inline-flex items-center justify-center w-16 h-16 rounded-full bg-primary/10 mb-4">
-            <Building2 className="w-8 h-8 text-primary" />
-          </div>
+          <BrandMark className="mx-auto mb-4 h-16 w-16" />
           <h1 className="text-4xl font-bold text-foreground mb-2">
-            Selamat Datang di Asia Global Financial
+            Selamat Datang di {brand.name}
           </h1>
           <p className="text-lg text-muted-foreground max-w-2xl mx-auto">
             Solusi lengkap Anda untuk mengelola operasi bisnis ritel, inventaris, dan pelaporan keuangan.
@@ -66,7 +66,7 @@ export function WelcomePage() {
           <CardHeader className="text-center">
             <CardTitle>Mari Mulai</CardTitle>
             <CardDescription>
-              Atur profil perusahaan Anda untuk mulai menggunakan Asia Global Financial
+              Atur profil perusahaan Anda untuk mulai menggunakan {brand.name}
             </CardDescription>
           </CardHeader>
           <CardContent className="flex justify-center">

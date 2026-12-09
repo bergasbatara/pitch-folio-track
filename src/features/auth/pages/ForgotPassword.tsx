@@ -1,3 +1,5 @@
+import { BrandMark } from '@/components/BrandMark';
+import { brand } from '@/lib/brand';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { CheckCircle2, Mail } from 'lucide-react';
@@ -49,6 +51,8 @@ export default function ForgotPassword() {
     <div className="min-h-screen bg-background flex items-center justify-center p-4">
       <Card className="w-full max-w-md">
         <CardHeader className="text-center">
+          <BrandMark className="mx-auto mb-1" />
+          <p className="text-sm font-medium text-muted-foreground">{brand.name}</p>
           <CardTitle className="text-2xl font-bold">Lupa Password</CardTitle>
           <CardDescription>
             {submittedEmail

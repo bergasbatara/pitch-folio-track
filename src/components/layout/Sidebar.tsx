@@ -1,3 +1,5 @@
+import { BrandMark } from '@/components/BrandMark';
+import { brand } from '@/lib/brand';
 import { LayoutDashboard, TrendingUp, TrendingDown, Package, ShoppingCart, ShoppingBag, FileText, Settings, Plus, LogOut, User, Scale, ArrowRight, Calculator, CreditCard, BookOpen, Crown, Users, Truck, Building2, Receipt, ListTree, BookMarked, Lock, FileCheck, PieChart, LineChart, Sparkles, Brain, Headphones } from 'lucide-react';
 import { Link, useLocation } from 'react-router-dom';
 import { useAuth } from '@/features/auth';
@@ -92,10 +94,8 @@ export function Sidebar({ onAddMetric }: SidebarProps) {
     <aside className="fixed left-0 top-0 z-40 h-screen w-64 border-r border-sidebar-border bg-sidebar">
       <div className="flex h-full flex-col">
         <Link to="/" className="flex h-20 items-center gap-3 border-b border-sidebar-border px-6 transition-colors hover:bg-sidebar-accent/50">
-          <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-primary">
-            <TrendingUp className="h-5 w-5 text-primary-foreground" />
-          </div>
-          <span className="text-lg font-semibold text-sidebar-foreground whitespace-nowrap">Asia Global Finansial</span>
+          <BrandMark className="h-10 w-10" />
+          <span className="min-w-0 text-lg font-semibold leading-tight text-sidebar-foreground">{brand.name}</span>
         </Link>
 
         <nav className="flex-1 space-y-5 px-3 py-4 overflow-y-auto">

@@ -1,3 +1,5 @@
+import { BrandMark } from '@/components/BrandMark';
+import { brand } from '@/lib/brand';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
@@ -9,7 +11,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { useToast } from '@/components/ui/use-toast';
 import { useCompanyProfile } from '../hooks/useCompanyProfile';
 import { useOnboarding } from '../hooks/useOnboarding';
-import { Building2, ArrowLeft, Check } from 'lucide-react';
+import { ArrowLeft, Check } from 'lucide-react';
 import { useErrorToast } from '@/shared/hooks/useErrorToast';
 
 const currencies = [
@@ -99,9 +101,8 @@ export function CompanySetupPage() {
 
         <Card>
           <CardHeader className="text-center">
-            <div className="inline-flex items-center justify-center w-12 h-12 rounded-full bg-primary/10 mx-auto mb-2">
-              <Building2 className="w-6 h-6 text-primary" />
-            </div>
+            <BrandMark className="mx-auto mb-1" />
+            <p className="text-sm font-medium text-muted-foreground">{brand.name}</p>
             <CardTitle className="text-2xl">Pengaturan Profil Perusahaan</CardTitle>
             <CardDescription>
               Masukkan informasi bisnis Anda untuk memulai
