@@ -9,12 +9,40 @@ describe("FixedAssetsService", () => {
       },
       fixedAsset: {
         findFirst: jest.fn(),
+        findMany: jest.fn(),
       },
+      journalLine: { findMany: jest.fn() },
       $transaction: jest.fn(),
     };
     const service = new FixedAssetsService(prisma as any);
     return { service, prisma };
   };
+
+  it("uses posted depreciation lines for each registered asset through the requested date", async () => {
+    const { service, prisma } = makeService();
+    prisma.companyMember.findUnique.mockResolvedValue({ role: "owner" });
+    prisma.fixedAsset.findMany.mockResolvedValue([{ id: "asset-1" }, { id: "asset-2" }]);
+    prisma.journalLine.findMany.mockResolvedValue([
+      { debit: 0, credit: 1_100_000, entry: { sourceId: "asset-1:2026-11" } },
+      { debit: 100_000, credit: 0, entry: { sourceId: "asset-1:2026-11" } },
+    ]);
+    prisma.$transaction.mockImplementation((queries: Promise<unknown>[]) => Promise.all(queries));
+
+    const result = await service.listAssets("user-1", "company-1", "2026-11-27");
+
+    expect(result).toEqual([
+      { id: "asset-1", postedDepreciation: 1_000_000 },
+      { id: "asset-2", postedDepreciation: 0 },
+    ]);
+    expect(prisma.journalLine.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: {
+        entry: { companyId: "company-1", source: "depreciation", status: "posted", date: {
+          lte: new Date("2026-11-27T23:59:59.999Z"),
+        } },
+        account: { code: "1401" },
+      },
+    }));
+  });
 
   it("creates a fixed asset and acquisition journal", async () => {
     const { service, prisma } = makeService();

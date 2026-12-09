@@ -1,6 +1,7 @@
 import { formatReportDate, getBalanceDates, reportDateParam } from '../lib/reportPeriods';
 import { ReportPeriodControls } from '../components/ReportPeriodControls';
 import { MainLayout } from '@/components/layout/MainLayout';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Download, FileText } from 'lucide-react';
@@ -12,6 +13,7 @@ import { useToast } from '@/components/ui/use-toast';
 
 type BalanceSnapshot = {
   asOf: string;
+  openingBalanceSuspense?: number;
   categories: {
     cash: number;
     receivable: number;
@@ -51,7 +53,7 @@ export default function BalanceSheet() {
   useErrorToast(loadError, 'Gagal memuat neraca');
 
   const formatCurrency = (value: number) => {
-    return new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', minimumFractionDigits: 0 }).format(value);
+    return new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', minimumFractionDigits: 0 }).format(value === 0 ? 0 : value);
   };
 
   const emptyCategories: BalanceSnapshot['categories'] = useMemo(() => ({
@@ -153,6 +155,14 @@ export default function BalanceSheet() {
 
   const totalLiabilities = categories.totalLiabilities;
   const totalEquity = categories.totalEquity;
+  const totalLiabilitiesAndEquity = totalLiabilities + totalEquity;
+  const previousLiabilitiesAndEquity = prevCategories.totalLiabilities + prevCategories.totalEquity;
+  const reconciliation = [
+    { label: periodLabel, difference: totalAssets - totalLiabilitiesAndEquity, suspense: balance?.openingBalanceSuspense ?? 0 },
+    { label: prevPeriodLabel, difference: prevCategories.totalAssets - previousLiabilitiesAndEquity, suspense: prevBalance?.openingBalanceSuspense ?? 0 },
+  ];
+  const hasDifference = reconciliation.some(({ difference }) => difference !== 0);
+  const hasOpeningBalance = reconciliation.some(({ suspense }) => suspense !== 0);
   const equityCapital = categories.equityCapital;
   const retainedEarnings = categories.retainedEarnings;
 
@@ -224,12 +234,14 @@ export default function BalanceSheet() {
     addRow('Piutang Usaha', '4', fmtNum(accountsReceivable), fmtNum(prevCategories.receivable), false, 4);
     addRow('Persediaan', '5', fmtNum(inventoryValue), fmtNum(prevCategories.inventory), false, 4);
     addRow('Biaya Dibayar Dimuka (Down Payment)', '6', fmtNum(prepaidValue), fmtNum(prevCategories.prepaid), false, 4);
+    addRow('Pajak Dibayar Dimuka', '7', fmtNum(categories.prepaidTax), fmtNum(prevCategories.prepaidTax), false, 4);
     addRow('Aset Lancar Lainnya', '7', fmtNum(otherCurrentAssets), fmtNum(prevCategories.otherCurrentAssets), false, 4);
     addRow('Total Aset Lancar', '', fmtNum(totalCurrentAssets), fmtNum(prevCategories.totalCurrentAssets), true);
     y += 2;
 
     addSectionHeader('Aset Tetap (Tidak Lancar)');
-    addRow('Peralatan', '8', fmtNum(fixedAssetsGross), fmtNum(prevCategories.fixedAssetsGross), false, 4);
+    addRow('Harga Perolehan Aset Tetap', '8', fmtNum(fixedAssetsGross), fmtNum(prevCategories.fixedAssetsGross), false, 4);
+    addRow('Akumulasi Penyusutan', '8', fmtNum(-categories.accumulatedDepreciation), fmtNum(-prevCategories.accumulatedDepreciation), false, 4);
     addRow('Total Aset Tidak Lancar', '', fmtNum(fixedAssetsNet), fmtNum(prevCategories.fixedAssetsNet), true);
     y += 2;
     addRow('Total Aset', '', fmtNum(totalAssets), fmtNum(prevCategories.totalAssets), true);
@@ -266,7 +278,13 @@ export default function BalanceSheet() {
     addRow('Saldo Laba', '', fmtNum(retainedEarnings), fmtNum(prevCategories.retainedEarnings), false, 4);
     addRow('Total Modal', '', fmtNum(totalEquity), fmtNum(prevCategories.totalEquity), true);
     y += 2;
-    addRow('Total Kewajiban dan Modal', '', fmtNum(totalAssets), fmtNum(prevCategories.totalAssets), true);
+    addRow('Total Liabilitas dan Ekuitas', '', fmtNum(totalLiabilitiesAndEquity), fmtNum(previousLiabilitiesAndEquity), true);
+    if (hasDifference) {
+      addRow('Selisih Neraca (Aset Dikurangi Liabilitas dan Ekuitas)', '', fmtNum(reconciliation[0].difference), fmtNum(reconciliation[1].difference), true);
+    }
+    if (hasOpeningBalance) {
+      addRow('Saldo Awal Sementara (3999, Debit Neto)', '', fmtNum(reconciliation[0].suspense), fmtNum(reconciliation[1].suspense));
+    }
 
     y += 6;
     doc.setFontSize(8);
@@ -312,7 +330,27 @@ export default function BalanceSheet() {
               Pembanding · Aset {formatCurrency(prevCategories.totalAssets)}
               {' · '}Liabilitas {formatCurrency(prevCategories.totalLiabilities)}
               {' · '}Ekuitas {formatCurrency(prevCategories.totalEquity)}
+              {' · '}Total Liabilitas dan Ekuitas {formatCurrency(previousLiabilitiesAndEquity)}
             </p>
+
+            {(hasDifference || hasOpeningBalance) && (
+              <Alert variant="destructive">
+                <AlertTitle>{hasDifference ? 'Neraca tidak seimbang' : 'Saldo awal sementara belum diselesaikan'}</AlertTitle>
+                <AlertDescription>
+                  <ul className="list-disc space-y-1 pl-4">
+                    {reconciliation.filter(({ difference, suspense }) => difference !== 0 || suspense !== 0)
+                      .map(({ label, difference, suspense }) => (
+                        <li key={label}>
+                          {label} · Selisih aset dan total liabilitas serta ekuitas {formatCurrency(Math.abs(difference))}.
+                          {suspense !== 0 && (
+                            <> Saldo Awal Sementara (3999) {formatCurrency(Math.abs(suspense))} {suspense > 0 ? 'debit' : 'kredit'} di luar total ekuitas.</>
+                          )}
+                        </li>
+                      ))}
+                  </ul>
+                </AlertDescription>
+              </Alert>
+            )}
 
             <div className="grid gap-6 lg:grid-cols-2">
               {/* Assets */}
@@ -327,6 +365,18 @@ export default function BalanceSheet() {
                       <div className="flex justify-between"><span>Kas</span><span>{formatCurrency(cashBalance)}</span></div>
                       <div className="flex justify-between"><span>Piutang Usaha</span><span>{formatCurrency(accountsReceivable)}</span></div>
                       <div className="flex justify-between"><span>Persediaan</span><span>{formatCurrency(inventoryValue)}</span></div>
+                      <div className="flex justify-between"><span>Biaya Dibayar Dimuka</span><span>{formatCurrency(prepaidValue)}</span></div>
+                      <div className="flex justify-between"><span>Pajak Dibayar Dimuka</span><span>{formatCurrency(categories.prepaidTax)}</span></div>
+                      <div className="flex justify-between"><span>Aset Lancar Lainnya</span><span>{formatCurrency(otherCurrentAssets)}</span></div>
+                      <div className="flex justify-between font-medium"><span>Total Aset Lancar</span><span>{formatCurrency(totalCurrentAssets)}</span></div>
+                    </div>
+                  </div>
+                  <div>
+                    <h3 className="font-semibold mb-2">Aset Tetap</h3>
+                    <div className="space-y-2 pl-4">
+                      <div className="flex justify-between"><span>Harga Perolehan</span><span>{formatCurrency(fixedAssetsGross)}</span></div>
+                      <div className="flex justify-between"><span>Akumulasi Penyusutan</span><span>{formatCurrency(-categories.accumulatedDepreciation)}</span></div>
+                      <div className="flex justify-between font-medium"><span>Nilai Buku Aset Tetap</span><span>{formatCurrency(fixedAssetsNet)}</span></div>
                     </div>
                   </div>
                   <div className="border-t pt-4">
@@ -345,12 +395,21 @@ export default function BalanceSheet() {
                 </CardHeader>
                 <CardContent className="pt-4 space-y-4">
                   <div>
-                    <h3 className="font-semibold mb-2">Kewajiban Lancar</h3>
+                    <h3 className="font-semibold mb-2">Liabilitas Jangka Pendek</h3>
                     <div className="space-y-2 pl-4">
-                      <div className="flex justify-between"><span>Hutang Usaha</span><span>{formatCurrency(accountsPayable)}</span></div>
+                      <div className="flex justify-between"><span>Utang Usaha</span><span>{formatCurrency(accountsPayable)}</span></div>
+                      <div className="flex justify-between"><span>Utang Bank Jangka Pendek</span><span>{formatCurrency(bankDebtShort)}</span></div>
+                      <div className="flex justify-between"><span>Liabilitas Jangka Pendek Lainnya</span><span>{formatCurrency(otherCurrentLiabilities)}</span></div>
+                    </div>
+                  </div>
+                  <div>
+                    <h3 className="font-semibold mb-2">Liabilitas Jangka Panjang</h3>
+                    <div className="space-y-2 pl-4">
+                      <div className="flex justify-between"><span>Utang Bank Jangka Panjang</span><span>{formatCurrency(bankDebtLong)}</span></div>
+                      <div className="flex justify-between"><span>Utang Pembiayaan</span><span>{formatCurrency(financingDebt)}</span></div>
                     </div>
                     <div className="flex justify-between font-medium mt-2 pl-4">
-                      <span>Total Kewajiban</span>
+                      <span>Total Liabilitas</span>
                       <span>{formatCurrency(totalLiabilities)}</span>
                     </div>
                   </div>
@@ -363,8 +422,8 @@ export default function BalanceSheet() {
                   </div>
                   <div className="border-t pt-4">
                     <div className="flex justify-between font-bold text-lg">
-                      <span>Total Kewajiban & Ekuitas</span>
-                      <span className="text-primary">{formatCurrency(totalAssets)}</span>
+                      <span>Total Liabilitas dan Ekuitas</span>
+                      <span className="text-primary">{formatCurrency(totalLiabilitiesAndEquity)}</span>
                     </div>
                   </div>
                 </CardContent>

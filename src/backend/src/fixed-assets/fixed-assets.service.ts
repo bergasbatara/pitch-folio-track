@@ -9,12 +9,35 @@ import { DEFAULT_ACCOUNTS, DEFAULT_ACCOUNT_CODES } from "../accounts/accounts.de
 export class FixedAssetsService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async listAssets(userId: string, companyId: string) {
+  async listAssets(userId: string, companyId: string, asOf?: string) {
     await this.assertMember(userId, companyId);
-    return this.prisma.fixedAsset.findMany({
-      where: { companyId },
-      orderBy: { createdAt: "desc" },
-    });
+    const end = asOf ? new Date(asOf) : new Date();
+    if (asOf && (Number.isNaN(end.getTime()) || end.toISOString().slice(0, 10) !== asOf)) {
+      throw new BadRequestException("Tanggal laporan aset tidak valid");
+    }
+    end.setUTCHours(23, 59, 59, 999);
+
+    const [assets, depreciationLines] = await this.prisma.$transaction([
+      this.prisma.fixedAsset.findMany({ where: { companyId }, orderBy: { createdAt: "desc" } }),
+      this.prisma.journalLine.findMany({
+        where: {
+          entry: { companyId, source: "depreciation", status: "posted", date: { lte: end } },
+          account: { code: DEFAULT_ACCOUNT_CODES.accumulatedDepreciation },
+        },
+        select: { debit: true, credit: true, entry: { select: { sourceId: true } } },
+      }),
+    ], { isolationLevel: "RepeatableRead" });
+
+    const depreciationByAsset = new Map<string, number>();
+    for (const line of depreciationLines) {
+      const assetId = line.entry.sourceId?.split(":")[0];
+      if (!assetId) continue;
+      depreciationByAsset.set(assetId, (depreciationByAsset.get(assetId) ?? 0) + line.credit - line.debit);
+    }
+    return assets.map((asset) => ({
+      ...asset,
+      postedDepreciation: depreciationByAsset.get(asset.id) ?? 0,
+    }));
   }
 
   async getAsset(userId: string, companyId: string, assetId: string) {

@@ -3,10 +3,11 @@ import { MainLayout } from '@/components/layout/MainLayout';
 import { Button } from '@/components/ui/button';
 import { Plus, Building2, Wallet, TrendingDown, Landmark } from 'lucide-react';
 import { useFixedAssets } from '../hooks/useFixedAssets';
-import { FixedAsset, FixedAssetFormData, calculateDepreciation } from '../types';
+import { FixedAsset, FixedAssetFormData, getPostedAssetValues } from '../types';
 import { AddAssetModal } from '../components/AddAssetModal';
 import { AssetsTable } from '../components/AssetsTable';
 import { useCompanyProfile } from '@/features/onboarding';
+import { formatDateId, todayInputValue } from '@/shared/lib/date';
 import { useErrorToast } from '@/shared/hooks/useErrorToast';
 import { PageHeader, StatCard, EmptyState } from '@/shared';
 
@@ -19,7 +20,8 @@ export default function FixedAssets() {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editing, setEditing] = useState<FixedAsset | null>(null);
   const { company, error: companyError } = useCompanyProfile();
-  const { assets, addAsset, updateAsset, deleteAsset, error: assetsError } = useFixedAssets(company?.id);
+  const [asOf] = useState(todayInputValue);
+  const { assets, addAsset, updateAsset, deleteAsset, error: assetsError } = useFixedAssets(company?.id, asOf);
   useErrorToast(companyError, 'Gagal memuat perusahaan');
   useErrorToast(assetsError, 'Gagal memuat aset');
 
@@ -32,9 +34,12 @@ export default function FixedAssets() {
   const handleEdit = (a: FixedAsset) => { setEditing(a); setIsModalOpen(true); };
   const handleClose = () => { setIsModalOpen(false); setEditing(null); };
 
-  const totalCost = assets.reduce((s, a) => s + a.acquisitionCost, 0);
-  const totalBookValue = assets.reduce((s, a) => s + calculateDepreciation(a).bookValue, 0);
-  const totalDepreciation = assets.reduce((s, a) => s + calculateDepreciation(a).accumulatedDepreciation, 0);
+  const { totalCost, totalDepreciation } = assets.reduce((totals, asset) => {
+    const values = getPostedAssetValues(asset, asOf);
+    totals.totalCost += values.cost;
+    totals.totalDepreciation += values.accumulatedDepreciation;
+    return totals;
+  }, { totalCost: 0, totalDepreciation: 0 });
 
   return (
     <MainLayout>
@@ -42,16 +47,16 @@ export default function FixedAssets() {
         <PageHeader
           icon={Building2}
           title="Aset"
-          description="Kelola aset tetap, aset lancar, dan penyusutan"
-          tip="Catat setiap barang berharga milik usaha Anda seperti kendaraan, peralatan, atau gedung. Sistem akan menghitung penyusutannya secara otomatis."
+          description={`Nilai buku dan penyusutan tercatat per ${formatDateId(asOf)}`}
+          tip="Catat setiap barang berharga milik usaha Anda seperti kendaraan, peralatan, atau gedung. Nilai buku mencakup penyusutan yang sudah diposting."
           action={
             <Button onClick={() => setIsModalOpen(true)} className="gap-2"><Plus className="h-4 w-4" />Tambah Aset</Button>
           }
         />
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          <StatCard icon={Wallet} tone="primary" label="Total Nilai Perolehan" value={fmt(totalCost)} hint="Harga beli semua aset" />
-          <StatCard icon={TrendingDown} tone="warning" label="Total Akum. Penyusutan" value={fmt(totalDepreciation)} hint="Nilai yang sudah disusutkan" />
-          <StatCard icon={Landmark} tone="success" label="Total Nilai Buku" value={fmt(totalBookValue)} hint="Nilai aset saat ini" />
+          <StatCard icon={Wallet} tone="primary" label="Total Nilai Perolehan" value={fmt(totalCost)} hint="Harga perolehan hingga tanggal laporan" />
+          <StatCard icon={TrendingDown} tone="warning" label="Total Akum. Penyusutan" value={fmt(totalDepreciation)} hint="Penyusutan yang sudah diposting" />
+          <StatCard icon={Landmark} tone="success" label="Total Nilai Buku" value={fmt(totalCost - totalDepreciation)} hint="Harga perolehan dikurangi penyusutan tercatat" />
         </div>
         <div className="bg-card rounded-xl border border-border p-6 shadow-[var(--shadow-card)]">
           <h2 className="text-lg font-semibold mb-4">Daftar Aset</h2>
@@ -59,11 +64,11 @@ export default function FixedAssets() {
             <EmptyState
               icon={Building2}
               title="Belum ada aset"
-              description="Mulai dengan menambahkan aset pertama Anda agar penyusutan dan nilai buku terhitung otomatis."
+              description="Tambahkan aset pertama untuk mulai mencatat nilai perolehan."
               action={<Button onClick={() => setIsModalOpen(true)} className="gap-2"><Plus className="h-4 w-4" />Tambah Aset</Button>}
             />
           ) : (
-            <AssetsTable assets={assets} onEdit={handleEdit} onDelete={deleteAsset} />
+            <AssetsTable assets={assets} asOf={asOf} onEdit={handleEdit} onDelete={deleteAsset} />
           )}
         </div>
       </div>

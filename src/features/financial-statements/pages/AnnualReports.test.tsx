@@ -67,3 +67,44 @@ it.each([
   expect(pdfSave).toHaveBeenCalledWith(filename);
   expect(pdfText.mock.calls.some(([heading]) => heading.includes('31 Des 2024'))).toBe(true);
 });
+
+it('shows the true liabilities and equity totals, the difference, and fixed-asset details in Neraca and its PDF', async () => {
+  const categories = {
+    totalAssets: 500_000,
+    totalLiabilities: 1_000_000,
+    totalEquity: 9_500_000,
+    fixedAssetsGross: 20_000_000,
+    accumulatedDepreciation: 1_000_000,
+    fixedAssetsNet: 19_000_000,
+  };
+  vi.stubGlobal('fetch', vi.fn()
+    .mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({ categories, openingBalanceSuspense: 10_000_000 }),
+    })
+    .mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({
+        categories: { ...categories, totalAssets: 4_000_000, totalLiabilities: 2_000_000, totalEquity: 3_000_000 },
+      }),
+    }));
+
+  render(<BalanceSheet />);
+  const alert = await screen.findByRole('alert');
+  expect(alert).toHaveTextContent('Neraca tidak seimbang');
+  expect(alert).toHaveTextContent(/Saldo Awal Sementara \(3999\) Rp\s?10\.000\.000 debit/);
+  expect(screen.getByText('Total Liabilitas dan Ekuitas', { exact: true }).parentElement).toHaveTextContent(/Rp\s?10\.500\.000/);
+  expect(screen.getByText('Nilai Buku Aset Tetap').parentElement).toHaveTextContent(/Rp\s?19\.000\.000/);
+
+  fireEvent.click(screen.getByRole('button', { name: 'Ekspor PDF' }));
+  const totalRow = pdfText.mock.calls.findIndex(([label]) => label === 'Total Liabilitas dan Ekuitas');
+  expect(totalRow).toBeGreaterThanOrEqual(0);
+  expect(pdfText.mock.calls.slice(totalRow, totalRow + 3).map(([text]) => text)).toEqual([
+    'Total Liabilitas dan Ekuitas', '10.500.000', '5.000.000',
+  ]);
+  const differenceRow = pdfText.mock.calls.findIndex(([label]) => typeof label === 'string' && label.startsWith('Selisih Neraca'));
+  expect(differenceRow).toBeGreaterThan(totalRow);
+  expect(pdfText.mock.calls.slice(differenceRow + 1, differenceRow + 3).map(([text]) => text)).toEqual([
+    '-10.000.000', '-1.000.000',
+  ]);
+});

@@ -513,8 +513,8 @@ export default function NotesFS() {
     const totalPages = 4;
 
     const fmtCur = (v: number) => {
-      if (v === 0) return '( -)';
-      return `( ${new Intl.NumberFormat('id-ID').format(Math.abs(v))})`;
+      if (v === 0) return '-';
+      return new Intl.NumberFormat('id-ID').format(v);
     };
 
     const fixedStart = startCategories.fixedAssetsGross;
@@ -527,8 +527,8 @@ export default function NotesFS() {
     const accAdd = accEnd > accStart ? accEnd - accStart : 0;
     const accReduce = accStart > accEnd ? accStart - accEnd : 0;
 
-    const bookStart = fixedStart - accStart;
-    const bookEnd = fixedEnd - accEnd;
+    const bookStart = startCategories.fixedAssetsNet;
+    const bookEnd = categories.fixedAssetsNet;
 
     const addFooter = () => {
       doc.setFontSize(9);

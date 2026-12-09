@@ -1,7 +1,7 @@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Button } from '@/components/ui/button';
 import { Pencil, Trash2 } from 'lucide-react';
-import { FixedAsset, ASSET_CATEGORY_LABELS, ASSET_TYPE_LABELS, calculateDepreciation } from '../types';
+import { FixedAsset, ASSET_CATEGORY_LABELS, ASSET_TYPE_LABELS, getPostedAssetValues } from '../types';
 import { Badge } from '@/components/ui/badge';
 
 const fmt = (v: number) => {
@@ -11,11 +11,12 @@ const fmt = (v: number) => {
 
 interface Props {
   assets: FixedAsset[];
+  asOf: string;
   onEdit: (a: FixedAsset) => void;
   onDelete: (id: string) => void;
 }
 
-export function AssetsTable({ assets, onEdit, onDelete }: Props) {
+export function AssetsTable({ assets, asOf, onEdit, onDelete }: Props) {
   if (!assets.length) {
     return <p className="text-center text-muted-foreground py-8">Belum ada aset.</p>;
   }
@@ -35,7 +36,7 @@ export function AssetsTable({ assets, onEdit, onDelete }: Props) {
         </TableHeader>
         <TableBody>
           {assets.map(a => {
-            const dep = calculateDepreciation(a);
+            const dep = getPostedAssetValues(a, asOf);
             return (
               <TableRow key={a.id}>
                 <TableCell className="font-medium">{a.name}</TableCell>
@@ -43,7 +44,7 @@ export function AssetsTable({ assets, onEdit, onDelete }: Props) {
                 <TableCell><Badge variant="secondary">{ASSET_CATEGORY_LABELS[a.category]}</Badge></TableCell>
                 <TableCell className="text-right">{fmt(a.acquisitionCost)}</TableCell>
                 <TableCell className="text-right">{fmt(dep.accumulatedDepreciation)}</TableCell>
-                <TableCell className="text-right font-semibold">{fmt(dep.bookValue)}</TableCell>
+                <TableCell className="text-right font-semibold">{a.acquisitionDate.slice(0, 10) <= asOf ? fmt(dep.bookValue) : '–'}</TableCell>
                 <TableCell className="text-right space-x-1">
                   <Button variant="ghost" size="icon" onClick={() => onEdit(a)}><Pencil className="h-4 w-4" /></Button>
                   <Button variant="ghost" size="icon" onClick={() => onDelete(a.id)}><Trash2 className="h-4 w-4 text-destructive" /></Button>

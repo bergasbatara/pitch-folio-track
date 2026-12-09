@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Param, Patch, Post, Req, UseGuards } from "@nestjs/common";
+import { Body, Controller, Delete, Get, Param, Patch, Post, Query, Req, UseGuards } from "@nestjs/common";
 import { JwtAuthGuard } from "../auth/jwt-auth.guard";
 import { PlanGuard } from "../common/plan/plan.guard";
 import { PlanRequired } from "../common/plan/plan-required.decorator";
@@ -14,8 +14,12 @@ export class FixedAssetsController {
   constructor(private readonly fixedAssetsService: FixedAssetsService) {}
 
   @Get()
-  list(@Req() req: { user: { sub: string } }, @Param("companyId") companyId: string) {
-    return this.fixedAssetsService.listAssets(req.user.sub, companyId);
+  list(
+    @Req() req: { user: { sub: string } },
+    @Param("companyId") companyId: string,
+    @Query("asOf") asOf?: string,
+  ) {
+    return this.fixedAssetsService.listAssets(req.user.sub, companyId, asOf);
   }
 
   @Get(":assetId")

@@ -5,7 +5,7 @@ import { withCsrf } from '@/shared/lib/csrf';
 
 const API_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:3000';
 
-export function useFixedAssets(companyId?: string) {
+export function useFixedAssets(companyId?: string, asOf?: string) {
   const [assets, setAssets] = useState<FixedAsset[]>([]);
   const { isLoading, isMutating, error, runLoad, runMutate } = useAsyncStatus();
 
@@ -13,14 +13,15 @@ export function useFixedAssets(companyId?: string) {
     const load = async () => {
       if (!companyId) return;
       await runLoad(async () => {
-        const data = await fetchJson<FixedAsset[]>(`/companies/${companyId}/fixed-assets`, {
+        const query = asOf ? `?asOf=${encodeURIComponent(asOf)}` : '';
+        const data = await fetchJson<FixedAsset[]>(`/companies/${companyId}/fixed-assets${query}`, {
           method: 'GET',
         });
         setAssets(data);
       });
     };
     load();
-  }, [companyId, runLoad]);
+  }, [companyId, asOf, runLoad]);
 
   const addAsset = useCallback(async (data: FixedAssetFormData) => {
     if (!companyId) {
@@ -65,7 +66,7 @@ export function useFixedAssets(companyId?: string) {
         setAssets((prev) => prev.map((asset) => (asset.id === id ? previous : asset)));
       },
     });
-    setAssets((prev) => prev.map((asset) => (asset.id === id ? updated : asset)));
+    setAssets((prev) => prev.map((asset) => (asset.id === id ? { ...asset, ...updated } : asset)));
   }, [companyId, assets, runMutate]);
 
   const deleteAsset = useCallback(async (id: string) => {

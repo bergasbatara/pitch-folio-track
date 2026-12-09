@@ -352,9 +352,12 @@ export class ReportsService {
     const accounts = Array.from(accountMap.values()).sort((a, b) => a.code.localeCompare(b.code));
     const currentEarnings = (totalsByType.revenue ?? 0) - (totalsByType.expense ?? 0);
     const categories = this.buildBalanceCategories(accounts, currentEarnings);
+    const openingBalanceAccount = accounts.find((account) => account.code === DEFAULT_ACCOUNT_CODES.openingBalanceSuspense);
+    const openingBalanceSuspense = openingBalanceAccount ? openingBalanceAccount.debit - openingBalanceAccount.credit : 0;
 
     return {
       asOf: end.toISOString().slice(0, 10),
+      openingBalanceSuspense,
       byType: totalsByType,
       accounts,
       categories,
@@ -382,12 +385,12 @@ export class ReportsService {
     const accumulatedDepreciation = sum(accounts.filter((acc) =>
       acc.code === DEFAULT_ACCOUNT_CODES.accumulatedDepreciation || hasPrefix(acc, ["14"]) || hasName(acc, ["akumulasi penyusutan"])
     ));
+    const isPrepaidTax = (acc: AccountSummary) => acc.type === "asset" && hasName(acc, ["pajak dibayar dimuka"]);
     const prepaid = sum(accounts.filter((acc) =>
-      hasPrefix(acc, ["15"]) || hasName(acc, ["dibayar dimuka", "prepaid"])
+      acc.type === "asset" && !isPrepaidTax(acc) &&
+      (hasPrefix(acc, ["15"]) || hasName(acc, ["dibayar dimuka", "prepaid"]))
     ));
-    const prepaidTax = sum(accounts.filter((acc) =>
-      hasName(acc, ["pajak dibayar dimuka"])
-    ));
+    const prepaidTax = sum(accounts.filter(isPrepaidTax));
 
     const assetAccounts = accounts.filter((acc) => acc.type === "asset");
     const excludedAssetIds = new Set(
@@ -432,14 +435,14 @@ export class ReportsService {
       (hasPrefix(acc, ["23", "24"]) || hasName(acc, ["jangka panjang"]))
     ));
 
-    const equityCapital = sum(accounts.filter((acc) =>
-      acc.type === "equity" && (hasName(acc, ["modal", "saham"]) || hasPrefix(acc, ["30"]))
-    ));
+    const isEquityCapital = (acc: AccountSummary) =>
+      acc.type === "equity" && (hasName(acc, ["modal", "saham"]) || hasPrefix(acc, ["30"]));
+    const equityCapital = sum(accounts.filter(isEquityCapital));
     const retainedEarnings =
       sum(accounts.filter((acc) =>
         acc.type === "equity" &&
         acc.code !== DEFAULT_ACCOUNT_CODES.openingBalanceSuspense &&
-        !hasName(acc, ["modal", "saham"])
+        !isEquityCapital(acc)
       )) + currentEarnings;
 
     const fixedAssetsNet = fixedAssetsGross - accumulatedDepreciation;

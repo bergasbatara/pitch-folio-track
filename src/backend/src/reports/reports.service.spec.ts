@@ -55,6 +55,47 @@ describe("ReportsService", () => {
     expect(snapshot.categories.totalLiabilities + snapshot.categories.totalEquity).toBe(6000);
   });
 
+  it("exposes the opening-balance suspense behind the demo discrepancy without including it in equity", async () => {
+    const { service, prisma } = makeService();
+    prisma.companyMember.findUnique.mockResolvedValue({ role: "owner" });
+    prisma.journalLine.findMany.mockResolvedValue([
+      { debit: 500_000, credit: 0, account: { id: "cash", code: "1001", name: "Kas", type: "asset", normalBalance: "debit" } },
+      { debit: 0, credit: 500_000, account: { id: "sales", code: "4001", name: "Penjualan", type: "revenue", normalBalance: "credit" } },
+      { debit: 1_000_000, credit: 0, account: { id: "expense", code: "5001", name: "Pembelian", type: "expense", normalBalance: "debit" } },
+      { debit: 0, credit: 1_000_000, account: { id: "payable", code: "2001", name: "Hutang Usaha", type: "liability", normalBalance: "credit" } },
+      { debit: 10_000_000, credit: 0, account: { id: "suspense", code: "3999", name: "Saldo Awal Sementara", type: "equity", normalBalance: "debit" } },
+      { debit: 0, credit: 10_000_000, account: { id: "capital", code: "3001", name: "Setoran Pemilik", type: "equity", normalBalance: "credit" } },
+    ]);
+
+    const result = await service.getBalanceSnapshot("user-1", "company-1", "2026-11-27");
+
+    expect(result).toMatchObject({
+      openingBalanceSuspense: 10_000_000,
+      categories: { totalAssets: 500_000, totalLiabilities: 1_000_000, totalEquity: 9_500_000 },
+    });
+  });
+
+  it("reports asset cost, posted depreciation, and net book value as of the cutoff", async () => {
+    const { service, prisma } = makeService();
+    prisma.companyMember.findUnique.mockResolvedValue({ role: "owner" });
+    prisma.journalLine.findMany.mockResolvedValue([
+      { debit: 20_000_000, credit: 0, account: { id: "asset", code: "1301", name: "Aset Tetap", type: "asset", normalBalance: "debit" } },
+      { debit: 0, credit: 1_000_000, account: { id: "dep", code: "1401", name: "Akumulasi Penyusutan", type: "asset", normalBalance: "credit" } },
+      { debit: 200_000, credit: 0, account: { id: "advance", code: "1502", name: "Pajak Dibayar Dimuka", type: "asset", normalBalance: "debit" } },
+    ]);
+
+    const result = await service.getBalanceSnapshot("user-1", "company-1", "2026-11-27");
+
+    expect(result.categories).toMatchObject({
+      fixedAssetsGross: 20_000_000,
+      accumulatedDepreciation: 1_000_000,
+      fixedAssetsNet: 19_000_000,
+      prepaid: 0,
+      prepaidTax: 200_000,
+      totalCurrentAssets: 200_000,
+    });
+  });
+
   it("counts bank settlements and tax-bearing journals correctly in the range statement", async () => {
     const { service, prisma } = makeService();
     prisma.companyMember.findUnique.mockResolvedValue({ role: "owner" });

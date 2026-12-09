@@ -13,9 +13,10 @@ export interface FixedAsset {
   depreciationMethod: 'straight_line';
   createdAt: string;
   updatedAt: string;
+  postedDepreciation?: number;
 }
 
-export type FixedAssetFormData = Omit<FixedAsset, 'id' | 'createdAt' | 'updatedAt'>;
+export type FixedAssetFormData = Omit<FixedAsset, 'id' | 'createdAt' | 'updatedAt' | 'postedDepreciation'>;
 
 export const ASSET_TYPE_LABELS: Record<AssetType, string> = {
   tetap: 'Aset Tetap',
@@ -38,20 +39,9 @@ export const ASSET_CATEGORY_LABELS: Record<AssetCategory, string> = {
   lainnya: 'Harta Lainnya',
 };
 
-export function calculateDepreciation(asset: FixedAsset) {
-  if (asset.usefulLifeMonths === 0) {
-    return { depreciableAmount: 0, monthlyDepreciation: 0, yearlyDepreciation: 0, accumulatedDepreciation: 0, bookValue: asset.acquisitionCost };
-  }
-  const depreciableAmount = asset.acquisitionCost - asset.residualValue;
-  const monthlyDepreciation = Math.round(depreciableAmount / asset.usefulLifeMonths);
-  const yearlyDepreciation = monthlyDepreciation * 12;
-
-  const acquisitionDate = new Date(asset.acquisitionDate);
-  const now = new Date();
-  const monthsElapsed = Math.max(0, (now.getFullYear() - acquisitionDate.getFullYear()) * 12 + (now.getMonth() - acquisitionDate.getMonth()));
-  const cappedMonths = Math.min(monthsElapsed, asset.usefulLifeMonths);
-  const accumulatedDepreciation = cappedMonths * monthlyDepreciation;
-  const bookValue = asset.acquisitionCost - accumulatedDepreciation;
-
-  return { depreciableAmount, monthlyDepreciation, yearlyDepreciation, accumulatedDepreciation, bookValue };
+export function getPostedAssetValues(asset: FixedAsset, asOf: string) {
+  const acquired = asset.acquisitionDate.slice(0, 10) <= asOf;
+  const cost = acquired ? asset.acquisitionCost : 0;
+  const accumulatedDepreciation = asset.postedDepreciation ?? 0;
+  return { cost, accumulatedDepreciation, bookValue: cost - accumulatedDepreciation };
 }
