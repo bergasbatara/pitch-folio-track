@@ -1,11 +1,10 @@
+import { formatReportPeriod, formatReportRange, getReportPeriods, reportDateParam } from '../lib/reportPeriods';
+import { ReportPeriodControls, MONTHLY_AND_YEARLY } from '../components/ReportPeriodControls';
 import { MainLayout } from '@/components/layout/MainLayout';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { Calendar } from '@/components/ui/calendar';
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import { CalendarIcon, Download, TrendingUp, TrendingDown, ArrowRight } from 'lucide-react';
-import { format, startOfMonth, endOfMonth, subMonths, subDays } from 'date-fns';
-import { id } from 'date-fns/locale';
+import { Download, TrendingUp, TrendingDown, ArrowRight } from 'lucide-react';
+import { subDays } from 'date-fns';
 import { useEffect, useMemo, useState } from 'react';
 import { useCompanyProfile } from '@/features/onboarding';
 import jsPDF from 'jspdf';
@@ -47,7 +46,8 @@ type BalanceSnapshot = {
 };
 
 export default function CashFlow() {
-  const [date, setDate] = useState<Date>(new Date());
+  const [date, setDate] = useState(() => new Date());
+  const [period, setPeriod] = useState<'monthly' | 'yearly'>('monthly');
   const { company, error: companyError } = useCompanyProfile();
   const [report, setReport] = useState<ReportData | null>(null);
   const [prevReport, setPrevReport] = useState<ReportData | null>(null);
@@ -64,11 +64,13 @@ export default function CashFlow() {
     return new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', minimumFractionDigits: 0 }).format(value);
   };
 
-  const monthStart = startOfMonth(date);
-  const monthEnd = endOfMonth(date);
-  const prevMonth = subMonths(date, 1);
-  const prevMonthStart = startOfMonth(prevMonth);
-  const prevMonthEnd = endOfMonth(prevMonth);
+  const { current, previous } = useMemo(() => getReportPeriods(date, period), [date, period]);
+  const from = reportDateParam(current.start);
+  const to = reportDateParam(current.end);
+  const prevFrom = reportDateParam(previous.start);
+  const prevTo = reportDateParam(previous.end);
+  const periodLabel = formatReportPeriod(current, period);
+  const prevPeriodLabel = formatReportPeriod(previous, period);
 
   const emptyCategories: BalanceSnapshot['categories'] = useMemo(() => ({
     cash: 0,
@@ -85,21 +87,23 @@ export default function CashFlow() {
     totalCurrentLiabilities: 0,
   }), []);
 
+  const reportKey = JSON.stringify([company?.id, period, from, to, prevFrom, prevTo]);
+  const [request, setRequest] = useState<{ key: string; loaded: boolean }>();
+  const reportReady = request?.key === reportKey && request.loaded;
+
   useEffect(() => {
+    const controller = new AbortController();
     const load = async () => {
       if (!company?.id) return;
       setLoadError(null);
       try {
         const apiBase = import.meta.env.VITE_API_URL ?? 'http://localhost:3000';
-        const from = format(monthStart, 'yyyy-MM-dd');
-        const to = format(monthEnd, 'yyyy-MM-dd');
-        const prevFrom = format(prevMonthStart, 'yyyy-MM-dd');
-        const prevTo = format(prevMonthEnd, 'yyyy-MM-dd');
 
         const fetchReport = async (rangeFrom: string, rangeTo: string) => {
           const res = await fetch(`${apiBase}/companies/${company.id}/reports/range?from=${rangeFrom}&to=${rangeTo}&ts=${Date.now()}`, {
             cache: 'no-store',
             credentials: 'include',
+            signal: controller.signal,
           });
           if (!res.ok) {
             const body = await res.json().catch(() => ({}));
@@ -112,6 +116,7 @@ export default function CashFlow() {
           const res = await fetch(`${apiBase}/companies/${company.id}/reports/balance?asOf=${asOf}&ts=${Date.now()}`, {
             cache: 'no-store',
             credentials: 'include',
+            signal: controller.signal,
           });
           if (!res.ok) {
             const body = await res.json().catch(() => ({}));
@@ -123,11 +128,12 @@ export default function CashFlow() {
         const [currentReport, previousReport, startSnap, endSnap, prevStartSnap, prevEndSnap] = await Promise.all([
           fetchReport(from, to),
           fetchReport(prevFrom, prevTo),
-          fetchBalance(format(subDays(monthStart, 1), 'yyyy-MM-dd')),
-          fetchBalance(format(monthEnd, 'yyyy-MM-dd')),
-          fetchBalance(format(subDays(prevMonthStart, 1), 'yyyy-MM-dd')),
-          fetchBalance(format(prevMonthEnd, 'yyyy-MM-dd')),
+          fetchBalance(reportDateParam(subDays(current.start, 1))),
+          fetchBalance(to),
+          fetchBalance(reportDateParam(subDays(previous.start, 1))),
+          fetchBalance(prevTo),
         ]);
+        if (controller.signal.aborted) return;
 
         setReport(currentReport);
         setPrevReport(previousReport);
@@ -135,7 +141,10 @@ export default function CashFlow() {
         setEndBalance(endSnap);
         setPrevStartBalance(prevStartSnap);
         setPrevEndBalance(prevEndSnap);
+        setRequest({ key: reportKey, loaded: true });
       } catch (err: any) {
+        if (controller.signal.aborted) return;
+        setRequest({ key: reportKey, loaded: false });
         setReport(null);
         setPrevReport(null);
         setStartBalance(null);
@@ -147,7 +156,8 @@ export default function CashFlow() {
       }
     };
     load();
-  }, [company?.id, monthStart, monthEnd, prevMonthStart, prevMonthEnd, toast]);
+    return () => controller.abort();
+  }, [company?.id, current, previous, from, to, prevFrom, prevTo, reportKey, toast]);
 
   const currentStart = startBalance?.categories ?? emptyCategories;
   const currentEnd = endBalance?.categories ?? emptyCategories;
@@ -258,8 +268,6 @@ export default function CashFlow() {
     const marginL = 15;
     const marginR = 15;
     const contentW = pageW - marginL - marginR;
-    const periodLabel = format(date, 'MMMM yyyy', { locale: id });
-    const prevPeriodLabel = format(prevMonth, 'MMMM yyyy', { locale: id });
 
     const fmtNum = (v: number) => {
       if (v === 0) return '-';
@@ -274,7 +282,7 @@ export default function CashFlow() {
     doc.text('Laporan Arus Kas', marginL, 24);
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(10);
-    doc.text(`Per ${periodLabel}`, marginL, 30);
+    doc.text(`Periode ${formatReportRange(current)} | Pembanding ${formatReportRange(previous)}`, marginL, 30);
     doc.setFontSize(9);
     doc.text('(Dinyatakan dalam Rupiah, kecuali dinyatakan lain)', marginL, 36);
     doc.setDrawColor(0);
@@ -359,7 +367,7 @@ export default function CashFlow() {
     doc.setFont('helvetica', 'normal');
     doc.text('1/1', pageW / 2, 285, { align: 'center' });
 
-    doc.save(`Arus_Kas_${format(date, 'yyyy-MM')}.pdf`);
+    doc.save(`Arus_Kas_${from}_${to}.pdf`);
   };
 
   return (
@@ -371,107 +379,114 @@ export default function CashFlow() {
               <ArrowRight className="h-6 w-6" />
               Laporan Arus Kas
             </h1>
-            <p className="text-muted-foreground">Pergerakan kas bulanan</p>
+            <p className="text-muted-foreground">Pergerakan kas selama periode laporan</p>
           </div>
-          <div className="flex gap-2">
-            <Popover>
-              <PopoverTrigger asChild>
-                <Button variant="outline">
-                  <CalendarIcon className="mr-2 h-4 w-4" />
-                  {format(date, 'MMMM yyyy', { locale: id })}
-                </Button>
-              </PopoverTrigger>
-              <PopoverContent className="w-auto p-0" align="end">
-                <Calendar mode="single" selected={date} onSelect={(d) => d && setDate(d)} initialFocus />
-              </PopoverContent>
-            </Popover>
-            <Button onClick={exportToPDF} className="gap-2">
+          <div className="flex flex-wrap gap-2">
+            <ReportPeriodControls<typeof period> date={date} period={period} periods={MONTHLY_AND_YEARLY} label={periodLabel}
+              onDateChange={setDate} onPeriodChange={setPeriod} />
+            <Button onClick={exportToPDF} className="gap-2" disabled={!reportReady}>
               <Download className="h-4 w-4" />
               Ekspor PDF
             </Button>
           </div>
         </div>
 
-        {/* Summary Cards */}
-        <div className="grid md:grid-cols-3 gap-4">
-          <Card>
-            <CardHeader className="pb-2">
-              <CardTitle className="text-sm text-muted-foreground">Saldo Awal</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <p className="text-2xl font-bold">{formatCurrency(beginningBalance)}</p>
-            </CardContent>
-          </Card>
-          <Card className={cn(cashChange >= 0 ? 'border-emerald-500/50' : 'border-destructive/50')}>
-            <CardHeader className="pb-2">
-              <CardTitle className="text-sm text-muted-foreground">Perubahan Kas</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <p className={cn('text-2xl font-bold', cashChange >= 0 ? 'text-emerald-500' : 'text-destructive')}>
-                {cashChange >= 0 ? '+' : ''}{formatCurrency(cashChange)}
-              </p>
-            </CardContent>
-          </Card>
-          <Card>
-            <CardHeader className="pb-2">
-              <CardTitle className="text-sm text-muted-foreground">Saldo Akhir</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <p className="text-2xl font-bold text-primary">{formatCurrency(endingBalance)}</p>
-            </CardContent>
-          </Card>
-        </div>
+        <p className="text-sm text-muted-foreground">{formatReportRange(current)} · Pembanding {formatReportRange(previous)}</p>
 
-        <Card>
-          <CardHeader>
-            <CardTitle>Arus Kas dari Aktivitas Operasi</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="flex items-center justify-between p-4 bg-emerald-500/10 rounded-lg">
-              <div className="flex items-center gap-3">
-                <TrendingUp className="h-5 w-5 text-emerald-500" />
-                <div>
-                  <p className="font-medium">Laba Bersih</p>
-                  <p className="text-sm text-muted-foreground">Berdasarkan jurnal posted periode ini</p>
-                </div>
-              </div>
-              <span className="text-lg font-bold text-emerald-500">{formatCurrency(netIncome)}</span>
+        {reportReady ? (
+          <>
+            <p className="text-sm text-muted-foreground">
+              Pembanding · Saldo awal {formatCurrency(prevBeginningBalance)}
+              {' · '}Perubahan kas {formatCurrency(prevCashChange)}
+              {' · '}Saldo akhir {formatCurrency(prevEndingBalance)}
+            </p>
+
+            {/* Summary Cards */}
+            <div className="grid md:grid-cols-3 gap-4">
+              <Card>
+                <CardHeader className="pb-2">
+                  <CardTitle className="text-sm text-muted-foreground">Saldo Awal</CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <p className="text-2xl font-bold">{formatCurrency(beginningBalance)}</p>
+                </CardContent>
+              </Card>
+              <Card className={cn(cashChange >= 0 ? 'border-emerald-500/50' : 'border-destructive/50')}>
+                <CardHeader className="pb-2">
+                  <CardTitle className="text-sm text-muted-foreground">Perubahan Kas</CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <p className={cn('text-2xl font-bold', cashChange >= 0 ? 'text-emerald-500' : 'text-destructive')}>
+                    {cashChange >= 0 ? '+' : ''}{formatCurrency(cashChange)}
+                  </p>
+                </CardContent>
+              </Card>
+              <Card>
+                <CardHeader className="pb-2">
+                  <CardTitle className="text-sm text-muted-foreground">Saldo Akhir</CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <p className="text-2xl font-bold text-primary">{formatCurrency(endingBalance)}</p>
+                </CardContent>
+              </Card>
             </div>
+
+            <Card>
+              <CardHeader>
+                <CardTitle>Arus Kas dari Aktivitas Operasi</CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div className="flex items-center justify-between p-4 bg-emerald-500/10 rounded-lg">
+                  <div className="flex items-center gap-3">
+                    <TrendingUp className="h-5 w-5 text-emerald-500" />
+                    <div>
+                      <p className="font-medium">Laba Bersih</p>
+                      <p className="text-sm text-muted-foreground">Berdasarkan jurnal posted periode ini</p>
+                    </div>
+                  </div>
+                  <span className="text-lg font-bold text-emerald-500">{formatCurrency(netIncome)}</span>
+                </div>
             
-            <div className="flex items-center justify-between p-4 bg-destructive/10 rounded-lg">
-              <div className="flex items-center gap-3">
-                <TrendingDown className="h-5 w-5 text-destructive" />
-                <div>
-                  <p className="font-medium">Modal Kerja Bersih</p>
-                  <p className="text-sm text-muted-foreground">Piutang, persediaan, prepaid, pajak dibayar dimuka, dan utang usaha</p>
+                <div className="flex items-center justify-between p-4 bg-destructive/10 rounded-lg">
+                  <div className="flex items-center gap-3">
+                    <TrendingDown className="h-5 w-5 text-destructive" />
+                    <div>
+                      <p className="font-medium">Modal Kerja Bersih</p>
+                      <p className="text-sm text-muted-foreground">Piutang, persediaan, prepaid, pajak dibayar dimuka, dan utang usaha</p>
+                    </div>
+                  </div>
+                  <span className={cn('text-lg font-bold', workingCapitalEffect >= 0 ? 'text-emerald-500' : 'text-destructive')}>
+                    {formatCurrency(workingCapitalEffect)}
+                  </span>
                 </div>
-              </div>
-              <span className={cn('text-lg font-bold', workingCapitalEffect >= 0 ? 'text-emerald-500' : 'text-destructive')}>
-                {formatCurrency(workingCapitalEffect)}
-              </span>
-            </div>
 
-            <div className="flex items-center justify-between p-4 bg-primary/10 rounded-lg">
-              <div className="flex items-center gap-3">
-                <ArrowRight className="h-5 w-5 text-primary" />
-                <div>
-                  <p className="font-medium">Penyesuaian Nonkas</p>
-                  <p className="text-sm text-muted-foreground">Penyusutan dan beban pajak yang belum menjadi arus kas</p>
+                <div className="flex items-center justify-between p-4 bg-primary/10 rounded-lg">
+                  <div className="flex items-center gap-3">
+                    <ArrowRight className="h-5 w-5 text-primary" />
+                    <div>
+                      <p className="font-medium">Penyesuaian Nonkas</p>
+                      <p className="text-sm text-muted-foreground">Penyusutan dan beban pajak yang belum menjadi arus kas</p>
+                    </div>
+                  </div>
+                  <span className="text-lg font-bold text-primary">{formatCurrency(depreciation + taxExpense)}</span>
                 </div>
-              </div>
-              <span className="text-lg font-bold text-primary">{formatCurrency(depreciation + taxExpense)}</span>
-            </div>
 
-            <div className="border-t pt-4">
-              <div className="flex justify-between items-center">
-                <span className="font-semibold">Arus Kas Bersih dari Aktivitas Operasi</span>
-                <span className={cn('text-xl font-bold', netOperatingCashFlow >= 0 ? 'text-emerald-500' : 'text-destructive')}>
-                  {formatCurrency(netOperatingCashFlow)}
-                </span>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
+                <div className="border-t pt-4">
+                  <div className="flex justify-between items-center">
+                    <span className="font-semibold">Arus Kas Bersih dari Aktivitas Operasi</span>
+                    <span className={cn('text-xl font-bold', netOperatingCashFlow >= 0 ? 'text-emerald-500' : 'text-destructive')}>
+                      {formatCurrency(netOperatingCashFlow)}
+                    </span>
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+          </>
+        ) : (
+          <p role="status" className="text-sm text-muted-foreground">
+            {request?.key === reportKey || !company?.id ? 'Laporan belum tersedia.' : 'Memuat laporan…'}
+          </p>
+        )}
       </div>
     </MainLayout>
   );

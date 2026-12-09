@@ -148,6 +148,22 @@ describe("ReportsService", () => {
     expect(ratios.profitability.roaPct).toBeCloseTo((200 / 1900) * 100);
   });
 
+  it("includes the complete last day of an annual range", async () => {
+    const { service, prisma } = makeService();
+    prisma.companyMember.findUnique.mockResolvedValue({ role: "owner" });
+    prisma.journalLine.findMany.mockResolvedValue([]);
+
+    const report = await service.getRangeStatement("user-1", "company-1", "2024-01-01", "2024-12-31");
+
+    expect(prisma.journalLine.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: { entry: { companyId: "company-1", status: "posted", date: {
+        gte: new Date("2024-01-01T00:00:00.000Z"),
+        lt: new Date("2025-01-01T00:00:00.000Z"),
+      } } },
+    }));
+    expect(report).toMatchObject({ from: "2024-01-01", to: "2024-12-31" });
+  });
+
   it("rejects invalid report dates", async () => {
     const { service, prisma } = makeService();
     prisma.companyMember.findUnique.mockResolvedValue({ role: "owner" });

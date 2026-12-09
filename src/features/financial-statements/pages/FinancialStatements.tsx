@@ -1,13 +1,10 @@
+import { formatReportPeriod, formatReportRange, getReportPeriods, reportDateParam, REPORT_PERIOD_LABELS } from '../lib/reportPeriods';
+import { ReportPeriodControls, STANDARD_PERIODS } from '../components/ReportPeriodControls';
 import { useEffect, useMemo, useState } from 'react';
 import { MainLayout } from '@/components/layout/MainLayout';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { Calendar } from '@/components/ui/calendar';
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { CalendarIcon, Download, FileText } from 'lucide-react';
-import { format, startOfWeek, endOfWeek, startOfMonth, endOfMonth, startOfYear, endOfYear } from 'date-fns';
-import { id } from 'date-fns/locale';
+import { Download, FileText } from 'lucide-react';
 import { useCompanyProfile } from '@/features/onboarding';
 import { cn } from '@/lib/utils';
 import jsPDF from 'jspdf';
@@ -46,53 +43,6 @@ type ReportData = {
   }>;
 };
 
-function getDateRange(date: Date, period: PeriodType): { from: string; to: string } {
-  const fmt = (d: Date) => format(d, 'yyyy-MM-dd');
-  switch (period) {
-    case 'daily':
-      return { from: fmt(date), to: fmt(date) };
-    case 'weekly':
-      return { from: fmt(startOfWeek(date, { weekStartsOn: 1 })), to: fmt(endOfWeek(date, { weekStartsOn: 1 })) };
-    case 'monthly':
-      return { from: fmt(startOfMonth(date)), to: fmt(endOfMonth(date)) };
-    case 'yearly':
-      return { from: fmt(startOfYear(date)), to: fmt(endOfYear(date)) };
-  }
-}
-
-function getPreviousRange(fromStr: string, toStr: string): { from: string; to: string } {
-  const from = new Date(fromStr);
-  const to = new Date(toStr);
-  const dayMs = 24 * 60 * 60 * 1000;
-  const lengthDays = Math.round((to.getTime() - from.getTime()) / dayMs) + 1;
-  const prevEnd = new Date(from.getTime() - dayMs);
-  const prevStart = new Date(prevEnd.getTime() - (lengthDays - 1) * dayMs);
-  return { from: format(prevStart, 'yyyy-MM-dd'), to: format(prevEnd, 'yyyy-MM-dd') };
-}
-
-function getPeriodLabel(date: Date, period: PeriodType): string {
-  switch (period) {
-    case 'daily':
-      return format(date, 'dd MMMM yyyy', { locale: id });
-    case 'weekly': {
-      const s = startOfWeek(date, { weekStartsOn: 1 });
-      const e = endOfWeek(date, { weekStartsOn: 1 });
-      return `${format(s, 'dd MMM', { locale: id })} – ${format(e, 'dd MMM yyyy', { locale: id })}`;
-    }
-    case 'monthly':
-      return format(date, 'MMMM yyyy', { locale: id });
-    case 'yearly':
-      return format(date, 'yyyy');
-  }
-}
-
-const PERIOD_OPTIONS: { value: PeriodType; label: string }[] = [
-  { value: 'daily', label: 'Harian' },
-  { value: 'weekly', label: 'Mingguan' },
-  { value: 'monthly', label: 'Bulanan' },
-  { value: 'yearly', label: 'Tahunan' },
-];
-
 const lower = (value: string) => value.toLowerCase();
 
 const hasKeyword = (value: string, keywords: string[]) =>
@@ -116,18 +66,26 @@ export default function FinancialStatements() {
   const { company, error: companyError } = useCompanyProfile();
   const [report, setReport] = useState<ReportData | null>(null);
   const [prevReport, setPrevReport] = useState<ReportData | null>(null);
-  const [isLoading, setIsLoading] = useState(false);
   const { toast } = useToast();
   useErrorToast(companyError, 'Gagal memuat perusahaan');
 
+  const { current, previous } = useMemo(() => getReportPeriods(date, period), [date, period]);
+  const from = reportDateParam(current.start);
+  const to = reportDateParam(current.end);
+  const prevFrom = reportDateParam(previous.start);
+  const prevTo = reportDateParam(previous.end);
+  const periodLabel = formatReportPeriod(current, period);
+  const prevPeriodLabel = formatReportPeriod(previous, period);
+
+  const reportKey = JSON.stringify([company?.id, period, from, to, prevFrom, prevTo]);
+  const [request, setRequest] = useState<{ key: string; loaded: boolean }>();
+  const reportReady = request?.key === reportKey && request.loaded;
+
   useEffect(() => {
+    const controller = new AbortController();
     const load = async () => {
       if (!company?.id) return;
-      setIsLoading(true);
       try {
-        const { from, to } = getDateRange(date, period);
-        const prev = getPreviousRange(from, to);
-
         const fetchReport = async (rangeFrom: string, rangeTo: string) => {
           const url = period === 'daily'
             ? `${import.meta.env.VITE_API_URL ?? 'http://localhost:3000'}/companies/${company.id}/reports/daily?date=${rangeFrom}&ts=${Date.now()}`
@@ -135,10 +93,8 @@ export default function FinancialStatements() {
           const res = await fetch(url, {
             cache: 'no-store',
             credentials: 'include',
+            signal: controller.signal,
           });
-          if (res.status === 304) {
-            return null;
-          }
           if (!res.ok) {
             const body = await res.json().catch(() => ({}));
             throw new Error(body.message ?? 'Gagal memuat laporan');
@@ -148,8 +104,9 @@ export default function FinancialStatements() {
 
         const [currentData, prevData] = await Promise.all([
           fetchReport(from, to),
-          fetchReport(prev.from, prev.to),
+          fetchReport(prevFrom, prevTo),
         ]);
+        if (controller.signal.aborted) return;
 
         if (currentData) {
           setReport(currentData);
@@ -157,16 +114,18 @@ export default function FinancialStatements() {
         if (prevData) {
           setPrevReport(prevData);
         }
+        setRequest({ key: reportKey, loaded: true });
       } catch (err: any) {
+        if (controller.signal.aborted) return;
+        setRequest({ key: reportKey, loaded: false });
         setReport(null);
         setPrevReport(null);
         toast({ title: 'Gagal memuat', description: err.message, variant: 'destructive' });
-      } finally {
-        setIsLoading(false);
       }
     };
     load();
-  }, [company?.id, date, period, toast]);
+    return () => controller.abort();
+  }, [company?.id, period, from, to, prevFrom, prevTo, reportKey, toast]);
 
   const revenueAccounts = report?.accounts
     .filter((acc) => acc.type === 'revenue' && acc.net !== 0)
@@ -219,11 +178,7 @@ export default function FinancialStatements() {
   const labaSebelumPajak = labaUsaha + (totalPendapatanLain - totalBebanLain);
   const prevLabaSebelumPajak = prevLabaUsaha + (prevTotalPendapatanLain - prevTotalBebanLain);
 
-  const periodLabel = getPeriodLabel(date, period);
-  const { from: periodFrom, to: periodTo } = getDateRange(date, period);
-  const prevRange = getPreviousRange(periodFrom, periodTo);
-  const prevPeriodLabel = getPeriodLabel(new Date(prevRange.from), period);
-  const periodTitle = PERIOD_OPTIONS.find(p => p.value === period)?.label ?? '';
+  const periodTitle = REPORT_PERIOD_LABELS[period];
 
   const exportToPDF = () => {
     const doc = new jsPDF('p', 'mm', 'a4');
@@ -245,7 +200,7 @@ export default function FinancialStatements() {
     doc.text('Laporan Laba Rugi', marginL, 24);
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(10);
-    doc.text(`Periode ${periodLabel}`, marginL, 30);
+    doc.text(`Periode ${formatReportRange(current)} | Pembanding ${formatReportRange(previous)}`, marginL, 30);
     doc.setFontSize(9);
     doc.text('(Dinyatakan dalam Rupiah, kecuali dinyatakan lain)', marginL, 36);
     doc.setDrawColor(0);
@@ -340,7 +295,6 @@ export default function FinancialStatements() {
     doc.setFont('helvetica', 'normal');
     doc.text('1/1', pageW / 2, 285, { align: 'center' });
 
-    const { from, to } = getDateRange(date, period);
     doc.save(`Laporan_Laba_Rugi_${from}_${to}.pdf`);
   };
 
@@ -356,110 +310,95 @@ export default function FinancialStatements() {
             <p className="text-muted-foreground">Laporan keuangan {periodTitle.toLowerCase()}</p>
           </div>
           <div className="flex gap-2 flex-wrap">
-            <Select value={period} onValueChange={(v) => setPeriod(v as PeriodType)}>
-              <SelectTrigger className="w-[130px]">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {PERIOD_OPTIONS.map((opt) => (
-                  <SelectItem key={opt.value} value={opt.value}>{opt.label}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <Popover>
-              <PopoverTrigger asChild>
-                <Button variant="outline">
-                  <CalendarIcon className="mr-2 h-4 w-4" />
-                  {periodLabel}
-                </Button>
-              </PopoverTrigger>
-              <PopoverContent className="w-auto p-0" align="end">
-                <Calendar
-                  mode="single"
-                  selected={date}
-                  onSelect={(newDate) => newDate && setDate(newDate)}
-                  initialFocus
-                  className={cn("p-3 pointer-events-auto")}
-                />
-              </PopoverContent>
-            </Popover>
-            <Button onClick={exportToPDF} className="gap-2">
+            <ReportPeriodControls<typeof period> date={date} period={period} periods={STANDARD_PERIODS} label={periodLabel}
+              onDateChange={setDate} onPeriodChange={setPeriod} />
+            <Button onClick={exportToPDF} className="gap-2" disabled={!reportReady}>
               <Download className="h-4 w-4" />
               Ekspor PDF
             </Button>
           </div>
         </div>
 
-        <Card className={cn(labaRugi >= 0 ? 'border-emerald-500/50' : 'border-destructive/50')}>
-          <CardContent className="py-4">
-            <div className="flex justify-between items-center">
-              <div>
-                <span className="text-lg font-bold">Laba Rugi {periodTitle}</span>
-                <p className="text-sm text-muted-foreground">{periodLabel}</p>
-              </div>
-              <span className={cn('text-xl font-bold', labaRugi >= 0 ? 'text-emerald-500' : 'text-destructive')}>
-                {isLoading ? 'Memuat...' : formatCurrency(labaRugi)}
-              </span>
+        <p className="text-sm text-muted-foreground">{formatReportRange(current)} · Pembanding {formatReportRange(previous)}</p>
+
+        {reportReady ? (
+          <>
+            <Card className={cn(labaRugi >= 0 ? 'border-emerald-500/50' : 'border-destructive/50')}>
+              <CardContent className="py-4">
+                <div className="flex justify-between items-center">
+                  <div>
+                    <span className="text-lg font-bold">Laba Rugi {periodTitle}</span>
+                    <p className="text-sm text-muted-foreground">Pembanding {formatCurrency(prevLabaRugi)}</p>
+                  </div>
+                  <span className={cn('text-xl font-bold', labaRugi >= 0 ? 'text-emerald-500' : 'text-destructive')}>
+                    {formatCurrency(labaRugi)}
+                  </span>
+                </div>
+              </CardContent>
+            </Card>
+
+            {/* Cash flow summary */}
+            <div className="grid gap-4 sm:grid-cols-3">
+              <Card>
+                <CardContent className="py-4">
+                  <p className="text-sm text-muted-foreground">Kas Masuk</p>
+                  <p className="text-lg font-bold text-emerald-500">{formatCurrency(report?.totals.cashIn ?? 0)}</p>
+                </CardContent>
+              </Card>
+              <Card>
+                <CardContent className="py-4">
+                  <p className="text-sm text-muted-foreground">Kas Keluar</p>
+                  <p className="text-lg font-bold text-destructive">{formatCurrency(report?.totals.cashOut ?? 0)}</p>
+                </CardContent>
+              </Card>
+              <Card>
+                <CardContent className="py-4">
+                  <p className="text-sm text-muted-foreground">Arus Kas Bersih</p>
+                  <p className={cn('text-lg font-bold', (report?.totals.netCash ?? 0) >= 0 ? 'text-emerald-500' : 'text-destructive')}>
+                    {formatCurrency(report?.totals.netCash ?? 0)}
+                  </p>
+                </CardContent>
+              </Card>
             </div>
-          </CardContent>
-        </Card>
 
-        {/* Cash flow summary */}
-        <div className="grid gap-4 sm:grid-cols-3">
-          <Card>
-            <CardContent className="py-4">
-              <p className="text-sm text-muted-foreground">Kas Masuk</p>
-              <p className="text-lg font-bold text-emerald-500">{isLoading ? '...' : formatCurrency(report?.totals.cashIn ?? 0)}</p>
-            </CardContent>
-          </Card>
-          <Card>
-            <CardContent className="py-4">
-              <p className="text-sm text-muted-foreground">Kas Keluar</p>
-              <p className="text-lg font-bold text-destructive">{isLoading ? '...' : formatCurrency(report?.totals.cashOut ?? 0)}</p>
-            </CardContent>
-          </Card>
-          <Card>
-            <CardContent className="py-4">
-              <p className="text-sm text-muted-foreground">Arus Kas Bersih</p>
-              <p className={cn('text-lg font-bold', (report?.totals.netCash ?? 0) >= 0 ? 'text-emerald-500' : 'text-destructive')}>
-                {isLoading ? '...' : formatCurrency(report?.totals.netCash ?? 0)}
-              </p>
-            </CardContent>
-          </Card>
-        </div>
-
-        <div className="grid gap-6 md:grid-cols-2">
-          <Card>
-            <CardHeader className="pb-3"><CardTitle className="text-lg">Pendapatan</CardTitle></CardHeader>
-            <CardContent>
-              {revenueAccounts.length ? (
-                revenueAccounts.map((acc) => (
-                  <div key={acc.id} className="flex justify-between py-2 border-b border-border/50">
-                    <span>{acc.code} - {acc.name}</span><span>{formatCurrency(acc.net)}</span>
-                  </div>
-                ))
-              ) : (
-                <div className="text-sm text-muted-foreground py-2">Tidak ada pendapatan pada periode ini.</div>
-              )}
-              <div className="flex justify-between py-2 font-bold"><span>Total</span><span>{formatCurrency(totalPendapatan)}</span></div>
-            </CardContent>
-          </Card>
-          <Card>
-            <CardHeader className="pb-3"><CardTitle className="text-lg">Beban</CardTitle></CardHeader>
-            <CardContent>
-              {expenseAccounts.length ? (
-                expenseAccounts.map((acc) => (
-                  <div key={acc.id} className="flex justify-between py-2 border-b border-border/50">
-                    <span>{acc.code} - {acc.name}</span><span>{formatCurrency(acc.net)}</span>
-                  </div>
-                ))
-              ) : (
-                <div className="text-sm text-muted-foreground py-2">Tidak ada beban pada periode ini.</div>
-              )}
-              <div className="flex justify-between py-2 font-bold"><span>Total</span><span>{formatCurrency(totalBeban)}</span></div>
-            </CardContent>
-          </Card>
-        </div>
+            <div className="grid gap-6 md:grid-cols-2">
+              <Card>
+                <CardHeader className="pb-3"><CardTitle className="text-lg">Pendapatan</CardTitle></CardHeader>
+                <CardContent>
+                  {revenueAccounts.length ? (
+                    revenueAccounts.map((acc) => (
+                      <div key={acc.id} className="flex justify-between py-2 border-b border-border/50">
+                        <span>{acc.code} - {acc.name}</span><span>{formatCurrency(acc.net)}</span>
+                      </div>
+                    ))
+                  ) : (
+                    <div className="text-sm text-muted-foreground py-2">Tidak ada pendapatan pada periode ini.</div>
+                  )}
+                  <div className="flex justify-between py-2 font-bold"><span>Total</span><span>{formatCurrency(totalPendapatan)}</span></div>
+                </CardContent>
+              </Card>
+              <Card>
+                <CardHeader className="pb-3"><CardTitle className="text-lg">Beban</CardTitle></CardHeader>
+                <CardContent>
+                  {expenseAccounts.length ? (
+                    expenseAccounts.map((acc) => (
+                      <div key={acc.id} className="flex justify-between py-2 border-b border-border/50">
+                        <span>{acc.code} - {acc.name}</span><span>{formatCurrency(acc.net)}</span>
+                      </div>
+                    ))
+                  ) : (
+                    <div className="text-sm text-muted-foreground py-2">Tidak ada beban pada periode ini.</div>
+                  )}
+                  <div className="flex justify-between py-2 font-bold"><span>Total</span><span>{formatCurrency(totalBeban)}</span></div>
+                </CardContent>
+              </Card>
+            </div>
+          </>
+        ) : (
+          <p role="status" className="text-sm text-muted-foreground">
+            {request?.key === reportKey || !company?.id ? 'Laporan belum tersedia.' : 'Memuat laporan…'}
+          </p>
+        )}
       </div>
     </MainLayout>
   );

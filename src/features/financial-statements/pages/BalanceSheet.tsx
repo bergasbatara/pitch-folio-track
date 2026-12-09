@@ -1,11 +1,9 @@
+import { formatReportDate, getBalanceDates, reportDateParam } from '../lib/reportPeriods';
+import { ReportPeriodControls } from '../components/ReportPeriodControls';
 import { MainLayout } from '@/components/layout/MainLayout';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { Calendar } from '@/components/ui/calendar';
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import { CalendarIcon, Download, FileText } from 'lucide-react';
-import { format, subMonths } from 'date-fns';
-import { id } from 'date-fns/locale';
+import { Download, FileText } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useCompanyProfile } from '@/features/onboarding';
 import jsPDF from 'jspdf';
@@ -42,7 +40,8 @@ type BalanceSnapshot = {
 };
 
 export default function BalanceSheet() {
-  const [date, setDate] = useState<Date>(new Date());
+  const [date, setDate] = useState(() => new Date());
+  const [period, setPeriod] = useState<'daily' | 'yearly'>('daily');
   const { company, error: companyError } = useCompanyProfile();
   const [balance, setBalance] = useState<BalanceSnapshot | null>(null);
   const [prevBalance, setPrevBalance] = useState<BalanceSnapshot | null>(null);
@@ -81,20 +80,28 @@ export default function BalanceSheet() {
     totalEquity: 0,
   }), []);
 
+  const dates = useMemo(() => getBalanceDates(date, period === 'yearly'), [date, period]);
+  const asOf = reportDateParam(dates.current);
+  const prevAsOf = reportDateParam(dates.previous);
+  const periodLabel = formatReportDate(dates.current);
+  const prevPeriodLabel = formatReportDate(dates.previous);
+
+  const reportKey = JSON.stringify([company?.id, period, asOf, prevAsOf]);
+  const [request, setRequest] = useState<{ key: string; loaded: boolean }>();
+  const reportReady = request?.key === reportKey && request.loaded;
+
   useEffect(() => {
+    const controller = new AbortController();
     const load = async () => {
       if (!company?.id) return;
       setLoadError(null);
       try {
         const apiBase = import.meta.env.VITE_API_URL ?? 'http://localhost:3000';
-        const asOf = format(date, 'yyyy-MM-dd');
-        const prevDate = subMonths(date, 1);
-        const prevAsOf = format(prevDate, 'yyyy-MM-dd');
-
         const fetchBalance = async (value: string) => {
           const res = await fetch(`${apiBase}/companies/${company.id}/reports/balance?asOf=${value}&ts=${Date.now()}`, {
             cache: 'no-store',
             credentials: 'include',
+            signal: controller.signal,
           });
           if (!res.ok) {
             const body = await res.json().catch(() => ({}));
@@ -107,9 +114,13 @@ export default function BalanceSheet() {
           fetchBalance(asOf),
           fetchBalance(prevAsOf),
         ]);
+        if (controller.signal.aborted) return;
         setBalance(currentData);
         setPrevBalance(prevData);
+        setRequest({ key: reportKey, loaded: true });
       } catch (err: any) {
+        if (controller.signal.aborted) return;
+        setRequest({ key: reportKey, loaded: false });
         setBalance(null);
         setPrevBalance(null);
         setLoadError(err.message ?? 'Gagal memuat neraca');
@@ -117,7 +128,8 @@ export default function BalanceSheet() {
       }
     };
     load();
-  }, [company?.id, date, toast]);
+    return () => controller.abort();
+  }, [company?.id, asOf, prevAsOf, reportKey, toast]);
 
   const categories = balance?.categories ?? emptyCategories;
   const prevCategories = prevBalance?.categories ?? emptyCategories;
@@ -150,8 +162,6 @@ export default function BalanceSheet() {
     const marginL = 15;
     const marginR = 15;
     const contentW = pageW - marginL - marginR;
-    const periodLabel = format(date, 'dd MMMM yyyy', { locale: id });
-    const prevPeriodLabel = format(subMonths(date, 1), 'dd MMMM yyyy', { locale: id });
 
     const fmtNum = (v: number) => {
       if (v === 0) return '-';
@@ -270,7 +280,7 @@ export default function BalanceSheet() {
     doc.setFont('helvetica', 'normal');
     doc.text('1/1', pageW / 2, 285, { align: 'center' });
 
-    doc.save(`Laporan_Neraca_${format(date, 'yyyy-MM-dd')}.pdf`);
+    doc.save(`Laporan_Neraca_${asOf}.pdf`);
   };
 
   return (
@@ -284,81 +294,88 @@ export default function BalanceSheet() {
             </h1>
             <p className="text-muted-foreground">Laporan posisi keuangan</p>
           </div>
-          <div className="flex gap-2">
-            <Popover>
-              <PopoverTrigger asChild>
-                <Button variant="outline">
-                  <CalendarIcon className="mr-2 h-4 w-4" />
-                  {format(date, 'dd MMMM yyyy', { locale: id })}
-                </Button>
-              </PopoverTrigger>
-              <PopoverContent className="w-auto p-0" align="end">
-                <Calendar mode="single" selected={date} onSelect={(d) => d && setDate(d)} initialFocus />
-              </PopoverContent>
-            </Popover>
-            <Button onClick={exportToPDF} className="gap-2">
+          <div className="flex flex-wrap gap-2">
+            <ReportPeriodControls<typeof period> date={date} period={period} periods={['daily', 'yearly']} label={periodLabel}
+              onDateChange={setDate} onPeriodChange={setPeriod} />
+            <Button onClick={exportToPDF} className="gap-2" disabled={!reportReady}>
               <Download className="h-4 w-4" />
               Ekspor PDF
             </Button>
           </div>
         </div>
 
-        <div className="grid gap-6 lg:grid-cols-2">
-          {/* Assets */}
-          <Card>
-            <CardHeader className="bg-primary/5">
-              <CardTitle>ASET</CardTitle>
-            </CardHeader>
-            <CardContent className="pt-4 space-y-4">
-              <div>
-                <h3 className="font-semibold mb-2">Aset Lancar</h3>
-                <div className="space-y-2 pl-4">
-                  <div className="flex justify-between"><span>Kas</span><span>{formatCurrency(cashBalance)}</span></div>
-                  <div className="flex justify-between"><span>Piutang Usaha</span><span>{formatCurrency(accountsReceivable)}</span></div>
-                  <div className="flex justify-between"><span>Persediaan</span><span>{formatCurrency(inventoryValue)}</span></div>
-                </div>
-              </div>
-              <div className="border-t pt-4">
-                <div className="flex justify-between font-bold text-lg">
-                  <span>Total Aset</span>
-                  <span className="text-primary">{formatCurrency(totalAssets)}</span>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
+        <p className="text-sm text-muted-foreground">{periodLabel} · Pembanding {prevPeriodLabel}</p>
 
-          {/* Liabilities & Equity */}
-          <Card>
-            <CardHeader className="bg-destructive/5">
-              <CardTitle>KEWAJIBAN & EKUITAS</CardTitle>
-            </CardHeader>
-            <CardContent className="pt-4 space-y-4">
-              <div>
-                <h3 className="font-semibold mb-2">Kewajiban Lancar</h3>
-                <div className="space-y-2 pl-4">
-                  <div className="flex justify-between"><span>Hutang Usaha</span><span>{formatCurrency(accountsPayable)}</span></div>
-                </div>
-                <div className="flex justify-between font-medium mt-2 pl-4">
-                  <span>Total Kewajiban</span>
-                  <span>{formatCurrency(totalLiabilities)}</span>
-                </div>
-              </div>
-              <div>
-                <h3 className="font-semibold mb-2">Ekuitas</h3>
-                <div className="space-y-2 pl-4">
-                  <div className="flex justify-between"><span>Modal Pemilik</span><span>{formatCurrency(equityCapital)}</span></div>
-                  <div className="flex justify-between"><span>Saldo Laba</span><span>{formatCurrency(retainedEarnings)}</span></div>
-                </div>
-              </div>
-              <div className="border-t pt-4">
-                <div className="flex justify-between font-bold text-lg">
-                  <span>Total Kewajiban & Ekuitas</span>
-                  <span className="text-primary">{formatCurrency(totalAssets)}</span>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-        </div>
+        {reportReady ? (
+          <>
+            <p className="text-sm text-muted-foreground">
+              Pembanding · Aset {formatCurrency(prevCategories.totalAssets)}
+              {' · '}Liabilitas {formatCurrency(prevCategories.totalLiabilities)}
+              {' · '}Ekuitas {formatCurrency(prevCategories.totalEquity)}
+            </p>
+
+            <div className="grid gap-6 lg:grid-cols-2">
+              {/* Assets */}
+              <Card>
+                <CardHeader className="bg-primary/5">
+                  <CardTitle>ASET</CardTitle>
+                </CardHeader>
+                <CardContent className="pt-4 space-y-4">
+                  <div>
+                    <h3 className="font-semibold mb-2">Aset Lancar</h3>
+                    <div className="space-y-2 pl-4">
+                      <div className="flex justify-between"><span>Kas</span><span>{formatCurrency(cashBalance)}</span></div>
+                      <div className="flex justify-between"><span>Piutang Usaha</span><span>{formatCurrency(accountsReceivable)}</span></div>
+                      <div className="flex justify-between"><span>Persediaan</span><span>{formatCurrency(inventoryValue)}</span></div>
+                    </div>
+                  </div>
+                  <div className="border-t pt-4">
+                    <div className="flex justify-between font-bold text-lg">
+                      <span>Total Aset</span>
+                      <span className="text-primary">{formatCurrency(totalAssets)}</span>
+                    </div>
+                  </div>
+                </CardContent>
+              </Card>
+
+              {/* Liabilities & Equity */}
+              <Card>
+                <CardHeader className="bg-destructive/5">
+                  <CardTitle>KEWAJIBAN & EKUITAS</CardTitle>
+                </CardHeader>
+                <CardContent className="pt-4 space-y-4">
+                  <div>
+                    <h3 className="font-semibold mb-2">Kewajiban Lancar</h3>
+                    <div className="space-y-2 pl-4">
+                      <div className="flex justify-between"><span>Hutang Usaha</span><span>{formatCurrency(accountsPayable)}</span></div>
+                    </div>
+                    <div className="flex justify-between font-medium mt-2 pl-4">
+                      <span>Total Kewajiban</span>
+                      <span>{formatCurrency(totalLiabilities)}</span>
+                    </div>
+                  </div>
+                  <div>
+                    <h3 className="font-semibold mb-2">Ekuitas</h3>
+                    <div className="space-y-2 pl-4">
+                      <div className="flex justify-between"><span>Modal Pemilik</span><span>{formatCurrency(equityCapital)}</span></div>
+                      <div className="flex justify-between"><span>Saldo Laba</span><span>{formatCurrency(retainedEarnings)}</span></div>
+                    </div>
+                  </div>
+                  <div className="border-t pt-4">
+                    <div className="flex justify-between font-bold text-lg">
+                      <span>Total Kewajiban & Ekuitas</span>
+                      <span className="text-primary">{formatCurrency(totalAssets)}</span>
+                    </div>
+                  </div>
+                </CardContent>
+              </Card>
+            </div>
+          </>
+        ) : (
+          <p role="status" className="text-sm text-muted-foreground">
+            {request?.key === reportKey || !company?.id ? 'Laporan belum tersedia.' : 'Memuat laporan…'}
+          </p>
+        )}
       </div>
     </MainLayout>
   );

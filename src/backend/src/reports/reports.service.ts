@@ -57,9 +57,9 @@ export class ReportsService {
     const from = this.parseDate(fromStr);
     const to = this.parseDate(toStr);
     const start = new Date(from);
-    start.setHours(0, 0, 0, 0);
+    start.setUTCHours(0, 0, 0, 0);
     const end = new Date(to);
-    end.setHours(23, 59, 59, 999);
+    end.setUTCHours(24, 0, 0, 0);
     return this.buildReport(companyId, start, end);
   }
 
@@ -68,9 +68,9 @@ export class ReportsService {
     const from = this.parseDate(fromStr);
     const to = this.parseDate(toStr);
     const start = new Date(from);
-    start.setHours(0, 0, 0, 0);
+    start.setUTCHours(0, 0, 0, 0);
     const end = new Date(to);
-    end.setHours(23, 59, 59, 999);
+    end.setUTCHours(24, 0, 0, 0);
 
     const report = await this.buildReport(companyId, start, end);
 
@@ -87,9 +87,9 @@ export class ReportsService {
     await this.assertMember(userId, companyId);
     const target = this.parseDate(date);
     const start = new Date(target);
-    start.setHours(0, 0, 0, 0);
+    start.setUTCHours(0, 0, 0, 0);
     const end = new Date(start);
-    end.setDate(start.getDate() + 1);
+    end.setUTCDate(start.getUTCDate() + 1);
     return this.buildReport(companyId, start, end);
   }
 
@@ -97,7 +97,7 @@ export class ReportsService {
     await this.assertMember(userId, companyId);
     const target = this.parseDate(asOf);
     const end = new Date(target);
-    end.setHours(23, 59, 59, 999);
+    end.setUTCHours(23, 59, 59, 999);
     return this.buildBalanceSnapshot(companyId, end);
   }
 
@@ -113,13 +113,13 @@ export class ReportsService {
     const from = this.parseDate(fromStr);
     const to = this.parseDate(toStr);
     const start = new Date(from);
-    start.setHours(0, 0, 0, 0);
+    start.setUTCHours(0, 0, 0, 0);
     const rangeEnd = new Date(to);
-    rangeEnd.setHours(23, 59, 59, 999);
+    rangeEnd.setUTCHours(24, 0, 0, 0);
 
     const snapshotTarget = this.parseDate(asOf ?? toStr);
     const snapshotEnd = new Date(snapshotTarget);
-    snapshotEnd.setHours(23, 59, 59, 999);
+    snapshotEnd.setUTCHours(23, 59, 59, 999);
 
     const [report, balance] = await Promise.all([
       this.buildReport(companyId, start, rangeEnd),

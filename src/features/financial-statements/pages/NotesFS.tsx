@@ -1,21 +1,18 @@
+import { formatReportDate, formatReportPeriod, formatReportRange, getReportPeriods, reportDateParam } from '../lib/reportPeriods';
+import { ReportPeriodControls, STANDARD_PERIODS } from '../components/ReportPeriodControls';
 import { useEffect, useMemo, useState } from 'react';
 import { MainLayout } from '@/components/layout/MainLayout';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { Calendar } from '@/components/ui/calendar';
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { CalendarIcon, ChevronDown, Download, FileText } from 'lucide-react';
+import { ChevronDown, Download, FileText } from 'lucide-react';
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { format, startOfWeek, endOfWeek, startOfMonth, endOfMonth, startOfYear, endOfYear, subDays } from 'date-fns';
-import { id as idLocale } from 'date-fns/locale';
+import { format, subDays } from 'date-fns';
 import { useCompanyProfile } from '@/features/onboarding';
-import { cn } from '@/lib/utils';
 import jsPDF from 'jspdf';
 import { useToast } from '@/components/ui/use-toast';
 import { useErrorToast } from '@/shared/hooks/useErrorToast';
@@ -56,50 +53,6 @@ type BalanceSnapshot = {
   };
 };
 
-const PERIOD_OPTIONS: { value: PeriodType; label: string }[] = [
-  { value: 'daily', label: 'Harian' },
-  { value: 'weekly', label: 'Mingguan' },
-  { value: 'monthly', label: 'Bulanan' },
-  { value: 'yearly', label: 'Tahunan' },
-];
-
-function getDateRange(date: Date, period: PeriodType): { start: Date; end: Date } {
-  switch (period) {
-    case 'daily':
-      return { start: date, end: date };
-    case 'weekly':
-      return { start: startOfWeek(date, { weekStartsOn: 1 }), end: endOfWeek(date, { weekStartsOn: 1 }) };
-    case 'monthly':
-      return { start: startOfMonth(date), end: endOfMonth(date) };
-    case 'yearly':
-      return { start: startOfYear(date), end: endOfYear(date) };
-  }
-}
-
-function getPreviousRange(start: Date, end: Date): { start: Date; end: Date } {
-  const dayMs = 24 * 60 * 60 * 1000;
-  const lengthDays = Math.round((end.getTime() - start.getTime()) / dayMs) + 1;
-  const prevEnd = new Date(start.getTime() - dayMs);
-  const prevStart = new Date(prevEnd.getTime() - (lengthDays - 1) * dayMs);
-  return { start: prevStart, end: prevEnd };
-}
-
-function getPeriodLabel(date: Date, period: PeriodType): string {
-  switch (period) {
-    case 'daily':
-      return format(date, 'dd MMMM yyyy', { locale: idLocale });
-    case 'weekly': {
-      const s = startOfWeek(date, { weekStartsOn: 1 });
-      const e = endOfWeek(date, { weekStartsOn: 1 });
-      return `${format(s, 'dd MMM', { locale: idLocale })} – ${format(e, 'dd MMM yyyy', { locale: idLocale })}`;
-    }
-    case 'monthly':
-      return format(date, 'MMMM yyyy', { locale: idLocale });
-    case 'yearly':
-      return format(date, 'yyyy');
-  }
-}
-
 export default function NotesFS() {
   const [date, setDate] = useState<Date>(new Date());
   const [period, setPeriod] = useState<PeriodType>('monthly');
@@ -110,7 +63,6 @@ export default function NotesFS() {
   const [prevEndBalance, setPrevEndBalance] = useState<BalanceSnapshot | null>(null);
   const [startBalance, setStartBalance] = useState<BalanceSnapshot | null>(null);
   const [prevStartBalance, setPrevStartBalance] = useState<BalanceSnapshot | null>(null);
-  const [isLoading, setIsLoading] = useState(false);
   const { toast } = useToast();
   useErrorToast(companyError, 'Gagal memuat perusahaan');
 
@@ -118,27 +70,30 @@ export default function NotesFS() {
     return new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', minimumFractionDigits: 0 }).format(value);
   };
 
-  const { start, end } = useMemo(() => getDateRange(date, period), [date, period]);
-  const from = useMemo(() => format(start, 'yyyy-MM-dd'), [start]);
-  const to = useMemo(() => format(end, 'yyyy-MM-dd'), [end]);
-  const prevRange = useMemo(() => getPreviousRange(start, end), [start, end]);
-  const prevFrom = useMemo(() => format(prevRange.start, 'yyyy-MM-dd'), [prevRange.start]);
-  const prevTo = useMemo(() => format(prevRange.end, 'yyyy-MM-dd'), [prevRange.end]);
+  const { current, previous } = useMemo(() => getReportPeriods(date, period), [date, period]);
+  const from = reportDateParam(current.start);
+  const to = reportDateParam(current.end);
+  const prevFrom = reportDateParam(previous.start);
+  const prevTo = reportDateParam(previous.end);
+  const periodLabel = formatReportPeriod(current, period);
+  const prevPeriodLabel = formatReportPeriod(previous, period);
+
+  const reportKey = JSON.stringify([company?.id, period, from, to, prevFrom, prevTo]);
+  const [request, setRequest] = useState<{ key: string; loaded: boolean }>();
+  const reportReady = request?.key === reportKey && request.loaded;
 
   useEffect(() => {
+    const controller = new AbortController();
     const load = async () => {
       if (!company?.id) return;
-      setIsLoading(true);
       try {
         const apiBase = import.meta.env.VITE_API_URL ?? 'http://localhost:3000';
         const fetchNotes = async (rangeFrom: string, rangeTo: string) => {
           const res = await fetch(`${apiBase}/companies/${company.id}/reports/notes?from=${rangeFrom}&to=${rangeTo}&ts=${Date.now()}`, {
             cache: 'no-store',
             credentials: 'include',
+            signal: controller.signal,
           });
-          if (res.status === 304) {
-            return null;
-          }
           if (!res.ok) {
             const body = await res.json().catch(() => ({}));
             throw new Error(body.message ?? 'Gagal memuat catatan keuangan');
@@ -150,6 +105,7 @@ export default function NotesFS() {
           const res = await fetch(`${apiBase}/companies/${company.id}/reports/balance?asOf=${asOf}&ts=${Date.now()}`, {
             cache: 'no-store',
             credentials: 'include',
+            signal: controller.signal,
           });
           if (!res.ok) {
             const body = await res.json().catch(() => ({}));
@@ -163,9 +119,10 @@ export default function NotesFS() {
           fetchNotes(prevFrom, prevTo),
           fetchBalance(to),
           fetchBalance(prevTo),
-          fetchBalance(format(subDays(start, 1), 'yyyy-MM-dd')),
-          fetchBalance(format(subDays(prevRange.start, 1), 'yyyy-MM-dd')),
+          fetchBalance(reportDateParam(subDays(current.start, 1))),
+          fetchBalance(reportDateParam(subDays(previous.start, 1))),
         ]);
+        if (controller.signal.aborted) return;
 
         if (currentNotes) setReport(currentNotes);
         if (prevNotes) setPrevReport(prevNotes);
@@ -173,7 +130,10 @@ export default function NotesFS() {
         setPrevEndBalance(prevEnd);
         setStartBalance(currentStart);
         setPrevStartBalance(prevStart);
+        setRequest({ key: reportKey, loaded: true });
       } catch (err: any) {
+        if (controller.signal.aborted) return;
+        setRequest({ key: reportKey, loaded: false });
         setReport(null);
         setPrevReport(null);
         setEndBalance(null);
@@ -181,21 +141,17 @@ export default function NotesFS() {
         setStartBalance(null);
         setPrevStartBalance(null);
         toast({ title: 'Gagal memuat', description: err.message, variant: 'destructive' });
-      } finally {
-        setIsLoading(false);
       }
     };
     load();
-  }, [company?.id, from, to, prevFrom, prevTo, start, prevRange.start, toast]);
+    return () => controller.abort();
+  }, [company?.id, current, previous, from, to, prevFrom, prevTo, reportKey, toast]);
 
   const totalSales = report?.totals.revenue ?? 0;
   const totalPurchases = report?.totals.expense ?? 0;
   const inventoryValue = endBalance?.categories.inventory ?? report?.totals.inventoryValue ?? 0;
   const prevTotalSales = prevReport?.totals.revenue ?? 0;
-  const prevTotalPurchases = prevReport?.totals.expense ?? 0;
 
-  const periodLabel = getPeriodLabel(date, period);
-  const prevPeriodLabel = getPeriodLabel(prevRange.end, period);
 
   const emptyCategories: BalanceSnapshot['categories'] = useMemo(() => ({
     cash: 0,
@@ -283,7 +239,7 @@ export default function NotesFS() {
       doc.setFont('helvetica', 'bold');
       doc.text('Catatan atas laporan keuangan', marginL, 26);
       doc.setFont('helvetica', 'normal');
-      doc.text(`Per ${periodLabel}`, marginL, 32);
+      doc.text(`Periode ${formatReportRange(current)} | Pembanding ${formatReportRange(previous)}`, marginL, 32);
       doc.setFontSize(9);
       doc.text('(Dinyatakan dalam Rupiah, kecuali dinyatakan lain)', marginL, 38);
       doc.setDrawColor(0);
@@ -315,7 +271,7 @@ export default function NotesFS() {
     doc.text(lines1, marginL + 10, y);
     y += lines1.length * 5 + 10;
 
-    const umumText2 = `Susunan Direksi dan Komisaris Perusahaan per ${periodLabel} adalah sebagai berikut :`;
+    const umumText2 = `Susunan Direksi dan Komisaris Perusahaan per ${formatReportDate(current.end)} adalah sebagai berikut :`;
     const lines2 = doc.splitTextToSize(umumText2, contentW - 10);
     doc.text(lines2, marginL + 10, y);
     y += lines2.length * 5 + 8;
@@ -544,7 +500,7 @@ export default function NotesFS() {
 
     addPageNumber();
 
-    doc.save(`Catatan_Laporan_Keuangan_1_${format(start, 'yyyy-MM-dd')}.pdf`);
+    doc.save(`Catatan_Laporan_Keuangan_1_${from}_${to}.pdf`);
   };
 
   const exportToPDF2 = () => {
@@ -588,7 +544,7 @@ export default function NotesFS() {
       doc.setFont('helvetica', 'bold');
       doc.text('Catatan atas laporan keuangan', marginL, 26);
       doc.setFont('helvetica', 'normal');
-      doc.text(`Per ${periodLabel}`, marginL, 32);
+      doc.text(`Periode ${formatReportRange(current)} | Pembanding ${formatReportRange(previous)}`, marginL, 32);
       doc.setFontSize(9);
       doc.text('(Dinyatakan dalam Rupiah, kecuali dinyatakan lain)', marginL, 38);
       doc.setDrawColor(0);
@@ -643,22 +599,22 @@ export default function NotesFS() {
     let y = 50;
 
     y = drawTable2Col(y, '3. KAS DAN SETARA KAS',
-      `Akun tersebut merupakan saldo kas dan setara kas per ${periodLabel}, dengan rincian sebagai berikut :`,
+      `Akun tersebut merupakan saldo kas dan setara kas per ${formatReportDate(current.end)}, dengan rincian sebagai berikut :`,
       [['Kas', fmtCur(categories.cash), fmtCur(prevCategories.cash)]],
       ['Jumlah Kas', fmtCur(categories.cash), fmtCur(prevCategories.cash)]);
 
     y = drawTable2Col(y, '4. PIUTANG USAHA',
-      `Akun tersebut merupakan saldo piutang usaha per ${periodLabel}, dengan rincian sebagai berikut :`,
+      `Akun tersebut merupakan saldo piutang usaha per ${formatReportDate(current.end)}, dengan rincian sebagai berikut :`,
       [['Piutang Usaha', fmtCur(categories.receivable), fmtCur(prevCategories.receivable)]],
       ['Jumlah Piutang Usaha', fmtCur(categories.receivable), fmtCur(prevCategories.receivable)]);
 
     y = drawTable2Col(y, '5. PERSEDIAAN',
-      `Akun tersebut merupakan saldo persediaan per ${periodLabel}, dengan rincian sebagai berikut :`,
+      `Akun tersebut merupakan saldo persediaan per ${formatReportDate(current.end)}, dengan rincian sebagai berikut :`,
       [['- [List Item Persediaan]', fmtCur(inventoryValue), fmtCur(prevCategories.inventory)]],
       ['Jumlah Persediaan', fmtCur(inventoryValue), fmtCur(prevCategories.inventory)]);
 
     y = drawTable2Col(y, '6. BIAYA DIBAYAR DIMUKA',
-      `Akun tersebut merupakan saldo biaya dibayar dimuka per ${periodLabel}, dengan rincian sebagai berikut :`,
+      `Akun tersebut merupakan saldo biaya dibayar dimuka per ${formatReportDate(current.end)}, dengan rincian sebagai berikut :`,
       [['Biaya Dibayar Dimuka', fmtCur(categories.prepaid), fmtCur(prevCategories.prepaid)]],
       ['Jumlah Biaya Dibayar Dimuka', fmtCur(categories.prepaid), fmtCur(prevCategories.prepaid)]);
 
@@ -670,7 +626,7 @@ export default function NotesFS() {
     y = 20;
 
     y = drawTable2Col(y, '7. PAJAK DIBAYAR DIMUKA',
-      `Akun tersebut merupakan saldo pajak dibayar dimuka per ${periodLabel}, dengan rincian sebagai berikut :`,
+      `Akun tersebut merupakan saldo pajak dibayar dimuka per ${formatReportDate(current.end)}, dengan rincian sebagai berikut :`,
       [['Pajak Dibayar Dimuka', fmtCur(categories.prepaidTax), fmtCur(prevCategories.prepaidTax)]],
       ['Jumlah Pajak Dibayar Dimuka', fmtCur(categories.prepaidTax), fmtCur(prevCategories.prepaidTax)]);
 
@@ -681,7 +637,7 @@ export default function NotesFS() {
     y += 8;
     doc.setFontSize(9);
     doc.setFont('helvetica', 'normal');
-    const asetDesc = `Saldo aset tetap setelah dikurangi akumulasi penyusutan per ${periodLabel}, adalah sebagai berikut :`;
+    const asetDesc = `Saldo aset tetap setelah dikurangi akumulasi penyusutan per ${formatReportDate(current.end)}, adalah sebagai berikut :`;
     const asetLines = doc.splitTextToSize(asetDesc, contentW);
     doc.text(asetLines, marginL, y);
     y += asetLines.length * 4.5 + 6;
@@ -722,7 +678,7 @@ export default function NotesFS() {
     y += 10;
 
     y = drawTable2Col(y, '9. KEWAJIBAN JANGKA PENDEK',
-      `Akun tersebut merupakan saldo kewajiban per ${periodLabel}, dengan rincian sebagai berikut :`,
+      `Akun tersebut merupakan saldo kewajiban per ${formatReportDate(current.end)}, dengan rincian sebagai berikut :`,
       [
         ['a. Utang Usaha', fmtCur(categories.payables), fmtCur(prevCategories.payables)],
         ['b. Utang Bank', fmtCur(categories.bankDebtShort), fmtCur(prevCategories.bankDebtShort)],
@@ -738,7 +694,7 @@ export default function NotesFS() {
     y = 20;
 
     y = drawTable2Col(y, '10. KEWAJIBAN JANGKA PANJANG',
-      `Akun tersebut merupakan saldo kewajiban jangka panjang per ${periodLabel}, dengan rincian sebagai berikut :`,
+      `Akun tersebut merupakan saldo kewajiban jangka panjang per ${formatReportDate(current.end)}, dengan rincian sebagai berikut :`,
       [
         ['a. Utang Bank', fmtCur(categories.bankDebtLong), fmtCur(prevCategories.bankDebtLong)],
         ['b. Utang Pembiayaan dan Utang Lainnya', fmtCur(categories.financingDebt), fmtCur(prevCategories.financingDebt)],
@@ -784,19 +740,19 @@ export default function NotesFS() {
     y += 10;
 
     y = drawTable2Col(y, '11. PENDAPATAN',
-      `Akun tersebut merupakan saldo pendapatan untuk periode per ${periodLabel}, dengan rincian sebagai berikut :`,
+      `Akun tersebut merupakan saldo pendapatan untuk periode per ${formatReportDate(current.end)}, dengan rincian sebagai berikut :`,
       [
         ['a. Penjualan', fmtCur(totalSales), fmtCur(prevTotalSales)],
       ],
       ['Jumlah Pendapatan', fmtCur(totalSales), fmtCur(prevTotalSales)]);
 
     y = drawTable2Col(y, '12. BEBAN POKOK PENDAPATAN',
-      `Akun tersebut merupakan saldo beban pokok pendapatan untuk periode per ${periodLabel}, dengan rincian sebagai berikut :`,
+      `Akun tersebut merupakan saldo beban pokok pendapatan untuk periode per ${formatReportDate(current.end)}, dengan rincian sebagai berikut :`,
       [['Beban Pokok Pendapatan', fmtCur(cogsExpense), fmtCur(prevCogsExpense)]],
       ['Jumlah Beban Pokok Pendapatan', fmtCur(cogsExpense), fmtCur(prevCogsExpense)]);
 
     y = drawTable2Col(y, '13. BEBAN PENJUALAN',
-      `Akun tersebut merupakan saldo beban penjualan untuk periode per ${periodLabel}, dengan rincian sebagai berikut :`,
+      `Akun tersebut merupakan saldo beban penjualan untuk periode per ${formatReportDate(current.end)}, dengan rincian sebagai berikut :`,
       [
         ['Iklan dan Promosi', fmtCur(salesExpense), fmtCur(prevSalesExpense)],
         ['Entertainment', fmtCur(0), fmtCur(0)],
@@ -811,7 +767,7 @@ export default function NotesFS() {
     y = 20;
 
     y = drawTable2Col(y, '14. LAIN-LAIN',
-      `Akun tersebut merupakan saldo beban lain-lain dan pendapatan lain-lain untuk periode per ${periodLabel}, dengan rincian sebagai berikut :`,
+      `Akun tersebut merupakan saldo beban lain-lain dan pendapatan lain-lain untuk periode per ${formatReportDate(current.end)}, dengan rincian sebagai berikut :`,
       [
         ['a. Beban Lain-Lain:', '', ''],
         ['   - Beban Bunga', fmtCur(otherExpense), fmtCur(prevOtherExpense)],
@@ -824,7 +780,7 @@ export default function NotesFS() {
       ['Jumlah Beban(Pendapatan) Lain-Lain', fmtCur(otherIncome - otherExpense), fmtCur(prevOtherIncome - prevOtherExpense)]);
 
     y = drawTable2Col(y, '15. BEBAN UMUM DAN ADMINISTRASI',
-      `Akun tersebut merupakan beban umum dan administrasi untuk periode per ${periodLabel}, dengan rincian sebagai berikut :`,
+      `Akun tersebut merupakan beban umum dan administrasi untuk periode per ${formatReportDate(current.end)}, dengan rincian sebagai berikut :`,
       [
         ['Beban Gaji Karyawan', fmtCur(adminExpense), fmtCur(prevAdminExpense)],
         ['Beban Listrik', fmtCur(0), fmtCur(0)],
@@ -844,13 +800,13 @@ export default function NotesFS() {
     y += 8;
     doc.setFontSize(9);
     doc.setFont('helvetica', 'normal');
-    const penyelesaian = `Manajemen Perusahaan bertanggung jawab atas penyusunan laporan keuangan untuk tahun yang berakhir pada tanggal ${periodLabel} yang telah diselesaikan pada tanggal tersebut.`;
+    const penyelesaian = `Manajemen Perusahaan bertanggung jawab atas penyusunan laporan keuangan untuk tahun yang berakhir pada tanggal ${formatReportDate(current.end)} yang telah diselesaikan pada tanggal tersebut.`;
     const penLines = doc.splitTextToSize(penyelesaian, contentW);
     doc.text(penLines, marginL, y);
 
     addFooter();
 
-    doc.save(`Catatan_Laporan_Keuangan_2_${format(start, 'yyyy-MM-dd')}.pdf`);
+    doc.save(`Catatan_Laporan_Keuangan_2_${from}_${to}.pdf`);
   };
 
   return (
@@ -865,36 +821,11 @@ export default function NotesFS() {
             <p className="text-muted-foreground">Informasi tambahan dan penjelasan</p>
           </div>
           <div className="flex gap-2 flex-wrap">
-            <Select value={period} onValueChange={(v) => setPeriod(v as PeriodType)}>
-              <SelectTrigger className="w-[130px]">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {PERIOD_OPTIONS.map((opt) => (
-                  <SelectItem key={opt.value} value={opt.value}>{opt.label}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <Popover>
-              <PopoverTrigger asChild>
-                <Button variant="outline">
-                  <CalendarIcon className="mr-2 h-4 w-4" />
-                  {periodLabel}
-                </Button>
-              </PopoverTrigger>
-              <PopoverContent className="w-auto p-0" align="end">
-                <Calendar
-                  mode="single"
-                  selected={date}
-                  onSelect={(newDate) => newDate && setDate(newDate)}
-                  initialFocus
-                  className={cn("p-3 pointer-events-auto")}
-                />
-              </PopoverContent>
-            </Popover>
+            <ReportPeriodControls<typeof period> date={date} period={period} periods={STANDARD_PERIODS} label={periodLabel}
+              onDateChange={setDate} onPeriodChange={setPeriod} />
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button className="gap-2">
+                <Button className="gap-2" disabled={!reportReady}>
                   <Download className="h-4 w-4" />
                   Ekspor PDF
                   <ChevronDown className="h-3.5 w-3.5 opacity-60" />
@@ -912,141 +843,122 @@ export default function NotesFS() {
           </div>
         </div>
 
-        <Card>
-          <CardHeader>
-            <CardTitle>1. Gambaran Umum Perusahaan</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-3">
-            <div className="grid grid-cols-2 gap-4">
-              <div>
-                <p className="text-sm text-muted-foreground">Nama Perusahaan</p>
-                <p className="font-medium">{company?.name || '-'}</p>
-              </div>
-              <div>
-                <p className="text-sm text-muted-foreground">Alamat</p>
-                <p className="font-medium">{company?.address || '-'}</p>
-              </div>
-              <div>
-                <p className="text-sm text-muted-foreground">Telepon</p>
-                <p className="font-medium">{company?.phone || '-'}</p>
-              </div>
-              <div>
-                <p className="text-sm text-muted-foreground">Email</p>
-                <p className="font-medium">{company?.email || '-'}</p>
-              </div>
-              <div>
-                <p className="text-sm text-muted-foreground">NPWP</p>
-                <p className="font-medium">{company?.taxId || '-'}</p>
-              </div>
-              <div>
-                <p className="text-sm text-muted-foreground">Mata Uang</p>
-                <p className="font-medium">{company?.currency || 'IDR'}</p>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
+        <p className="text-sm text-muted-foreground">{formatReportRange(current)} · Pembanding {formatReportRange(previous)}</p>
 
-        <Card>
-          <CardHeader>
-            <CardTitle>2. Kebijakan Akuntansi</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <div>
-              <h4 className="font-semibold mb-2">a. Dasar Penyusunan</h4>
-              <p className="text-muted-foreground">
-                Laporan keuangan disusun berdasarkan prinsip akuntansi yang berlaku umum di Indonesia (SAK EMKM).
-              </p>
-            </div>
-            <div>
-              <h4 className="font-semibold mb-2">b. Pengakuan Pendapatan</h4>
-              <p className="text-muted-foreground">
-                Pendapatan diakui pada saat penjualan barang dilakukan dan pembayaran diterima (basis kas).
-              </p>
-            </div>
-            <div>
-              <h4 className="font-semibold mb-2">c. Persediaan</h4>
-              <p className="text-muted-foreground">
-                Persediaan dicatat dengan metode FIFO (First In First Out) dan dinilai berdasarkan harga perolehan.
-              </p>
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center justify-between">
-              <span>3. Ringkasan Transaksi</span>
-              <Popover>
-                <PopoverTrigger asChild>
-                  <Button variant="ghost" size="sm" className="text-sm font-normal text-muted-foreground gap-1">
-                    <CalendarIcon className="h-3.5 w-3.5" />
-                    {periodLabel}
-                  </Button>
-                </PopoverTrigger>
-                <PopoverContent className="w-auto p-0" align="end">
-                  <div className="p-3 border-b">
-                    <Select value={period} onValueChange={(v) => setPeriod(v as PeriodType)}>
-                      <SelectTrigger className="w-full">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {PERIOD_OPTIONS.map((opt) => (
-                          <SelectItem key={opt.value} value={opt.value}>{opt.label}</SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
+        {reportReady ? (
+          <>
+            <Card>
+              <CardHeader>
+                <CardTitle>1. Gambaran Umum Perusahaan</CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <p className="text-sm text-muted-foreground">Nama Perusahaan</p>
+                    <p className="font-medium">{company?.name || '-'}</p>
                   </div>
-                  <Calendar
-                    mode="single"
-                    selected={date}
-                    onSelect={(newDate) => newDate && setDate(newDate)}
-                    initialFocus
-                    className={cn("p-3 pointer-events-auto")}
-                  />
-                </PopoverContent>
-              </Popover>
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="grid md:grid-cols-3 gap-4">
-              <div className="p-4 bg-emerald-500/10 rounded-lg">
-                <p className="text-sm text-muted-foreground">Total Penjualan</p>
-                <p className="text-xl font-bold text-emerald-500">{isLoading ? 'Memuat...' : formatCurrency(totalSales)}</p>
-                <p className="text-xs text-muted-foreground mt-1">Periode: {periodLabel}</p>
-              </div>
-              <div className="p-4 bg-destructive/10 rounded-lg">
-                <p className="text-sm text-muted-foreground">Total Pembelian</p>
-                <p className="text-xl font-bold text-destructive">{isLoading ? 'Memuat...' : formatCurrency(totalPurchases)}</p>
-                <p className="text-xs text-muted-foreground mt-1">Periode: {periodLabel}</p>
-              </div>
-              <div className="p-4 bg-primary/10 rounded-lg">
-                <p className="text-sm text-muted-foreground">Nilai Persediaan</p>
-                <p className="text-xl font-bold text-primary">{isLoading ? 'Memuat...' : formatCurrency(inventoryValue)}</p>
-                <p className="text-xs text-muted-foreground mt-1">Posisi saat ini</p>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
+                  <div>
+                    <p className="text-sm text-muted-foreground">Alamat</p>
+                    <p className="font-medium">{company?.address || '-'}</p>
+                  </div>
+                  <div>
+                    <p className="text-sm text-muted-foreground">Telepon</p>
+                    <p className="font-medium">{company?.phone || '-'}</p>
+                  </div>
+                  <div>
+                    <p className="text-sm text-muted-foreground">Email</p>
+                    <p className="font-medium">{company?.email || '-'}</p>
+                  </div>
+                  <div>
+                    <p className="text-sm text-muted-foreground">NPWP</p>
+                    <p className="font-medium">{company?.taxId || '-'}</p>
+                  </div>
+                  <div>
+                    <p className="text-sm text-muted-foreground">Mata Uang</p>
+                    <p className="font-medium">{company?.currency || 'IDR'}</p>
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
 
-        <Card>
-          <CardHeader>
-            <CardTitle>4. Penjelasan Tambahan</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <div>
-              <h4 className="font-semibold mb-2">a. Piutang Usaha</h4>
-              <p className="text-muted-foreground">
-                Piutang usaha merupakan tagihan kepada pelanggan atas penjualan secara kredit.
-              </p>
-            </div>
-            <div>
-              <h4 className="font-semibold mb-2">b. Hutang Usaha</h4>
-              <p className="text-muted-foreground">
-                Hutang usaha merupakan kewajiban kepada supplier atas pembelian secara kredit.
-              </p>
-            </div>
-          </CardContent>
-        </Card>
+            <Card>
+              <CardHeader>
+                <CardTitle>2. Kebijakan Akuntansi</CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div>
+                  <h4 className="font-semibold mb-2">a. Dasar Penyusunan</h4>
+                  <p className="text-muted-foreground">
+                    Laporan keuangan disusun berdasarkan prinsip akuntansi yang berlaku umum di Indonesia (SAK EMKM).
+                  </p>
+                </div>
+                <div>
+                  <h4 className="font-semibold mb-2">b. Pengakuan Pendapatan</h4>
+                  <p className="text-muted-foreground">
+                    Pendapatan diakui pada saat penjualan barang dilakukan dan pembayaran diterima (basis kas).
+                  </p>
+                </div>
+                <div>
+                  <h4 className="font-semibold mb-2">c. Persediaan</h4>
+                  <p className="text-muted-foreground">
+                    Persediaan dicatat dengan metode FIFO (First In First Out) dan dinilai berdasarkan harga perolehan.
+                  </p>
+                </div>
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader>
+                <CardTitle className="flex items-center justify-between">
+                  <span>3. Ringkasan Transaksi</span>
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                <div className="grid md:grid-cols-3 gap-4">
+                  <div className="p-4 bg-emerald-500/10 rounded-lg">
+                    <p className="text-sm text-muted-foreground">Total Penjualan</p>
+                    <p className="text-xl font-bold text-emerald-500">{formatCurrency(totalSales)}</p>
+                    <p className="text-xs text-muted-foreground mt-1">Periode: {periodLabel}</p>
+                  </div>
+                  <div className="p-4 bg-destructive/10 rounded-lg">
+                    <p className="text-sm text-muted-foreground">Total Pembelian</p>
+                    <p className="text-xl font-bold text-destructive">{formatCurrency(totalPurchases)}</p>
+                    <p className="text-xs text-muted-foreground mt-1">Periode: {periodLabel}</p>
+                  </div>
+                  <div className="p-4 bg-primary/10 rounded-lg">
+                    <p className="text-sm text-muted-foreground">Nilai Persediaan</p>
+                    <p className="text-xl font-bold text-primary">{formatCurrency(inventoryValue)}</p>
+                    <p className="text-xs text-muted-foreground mt-1">Posisi saat ini</p>
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader>
+                <CardTitle>4. Penjelasan Tambahan</CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div>
+                  <h4 className="font-semibold mb-2">a. Piutang Usaha</h4>
+                  <p className="text-muted-foreground">
+                    Piutang usaha merupakan tagihan kepada pelanggan atas penjualan secara kredit.
+                  </p>
+                </div>
+                <div>
+                  <h4 className="font-semibold mb-2">b. Hutang Usaha</h4>
+                  <p className="text-muted-foreground">
+                    Hutang usaha merupakan kewajiban kepada supplier atas pembelian secara kredit.
+                  </p>
+                </div>
+              </CardContent>
+            </Card>
+          </>
+        ) : (
+          <p role="status" className="text-sm text-muted-foreground">
+            {request?.key === reportKey || !company?.id ? 'Laporan belum tersedia.' : 'Memuat laporan…'}
+          </p>
+        )}
       </div>
     </MainLayout>
   );
