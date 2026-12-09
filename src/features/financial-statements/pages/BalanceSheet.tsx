@@ -1,3 +1,4 @@
+import { type BalanceSnapshot, EMPTY_BALANCE, getBalanceCheck } from '../lib/statementValues';
 import { formatReportDate, getBalanceDates, reportDateParam } from '../lib/reportPeriods';
 import { ReportPeriodControls } from '../components/ReportPeriodControls';
 import { MainLayout } from '@/components/layout/MainLayout';
@@ -10,36 +11,6 @@ import { useCompanyProfile } from '@/features/onboarding';
 import jsPDF from 'jspdf';
 import { useErrorToast } from '@/shared/hooks/useErrorToast';
 import { useToast } from '@/components/ui/use-toast';
-
-type BalanceSnapshot = {
-  asOf: string;
-  openingBalanceSuspense?: number;
-  categories: {
-    cash: number;
-    receivable: number;
-    inventory: number;
-    prepaid: number;
-    prepaidTax: number;
-    otherCurrentAssets: number;
-    fixedAssetsGross: number;
-    accumulatedDepreciation: number;
-    fixedAssetsNet: number;
-    payables: number;
-    bankDebtShort: number;
-    otherCurrentLiabilities: number;
-    bankDebtLong: number;
-    financingDebt: number;
-    equityCapital: number;
-    retainedEarnings: number;
-    totalCurrentAssets: number;
-    totalNonCurrentAssets: number;
-    totalAssets: number;
-    totalCurrentLiabilities: number;
-    totalLongTermLiabilities: number;
-    totalLiabilities: number;
-    totalEquity: number;
-  };
-};
 
 export default function BalanceSheet() {
   const [date, setDate] = useState(() => new Date());
@@ -55,32 +26,6 @@ export default function BalanceSheet() {
   const formatCurrency = (value: number) => {
     return new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', minimumFractionDigits: 0 }).format(value === 0 ? 0 : value);
   };
-
-  const emptyCategories: BalanceSnapshot['categories'] = useMemo(() => ({
-    cash: 0,
-    receivable: 0,
-    inventory: 0,
-    prepaid: 0,
-    prepaidTax: 0,
-    otherCurrentAssets: 0,
-    fixedAssetsGross: 0,
-    accumulatedDepreciation: 0,
-    fixedAssetsNet: 0,
-    payables: 0,
-    bankDebtShort: 0,
-    otherCurrentLiabilities: 0,
-    bankDebtLong: 0,
-    financingDebt: 0,
-    equityCapital: 0,
-    retainedEarnings: 0,
-    totalCurrentAssets: 0,
-    totalNonCurrentAssets: 0,
-    totalAssets: 0,
-    totalCurrentLiabilities: 0,
-    totalLongTermLiabilities: 0,
-    totalLiabilities: 0,
-    totalEquity: 0,
-  }), []);
 
   const dates = useMemo(() => getBalanceDates(date, period === 'yearly'), [date, period]);
   const asOf = reportDateParam(dates.current);
@@ -133,8 +78,8 @@ export default function BalanceSheet() {
     return () => controller.abort();
   }, [company?.id, asOf, prevAsOf, reportKey, toast]);
 
-  const categories = balance?.categories ?? emptyCategories;
-  const prevCategories = prevBalance?.categories ?? emptyCategories;
+  const categories = balance?.categories ?? EMPTY_BALANCE;
+  const prevCategories = prevBalance?.categories ?? EMPTY_BALANCE;
 
   const cashBalance = categories.cash;
   const accountsReceivable = categories.receivable;
@@ -155,11 +100,12 @@ export default function BalanceSheet() {
 
   const totalLiabilities = categories.totalLiabilities;
   const totalEquity = categories.totalEquity;
-  const totalLiabilitiesAndEquity = totalLiabilities + totalEquity;
-  const previousLiabilitiesAndEquity = prevCategories.totalLiabilities + prevCategories.totalEquity;
+  const { totalLiabilitiesAndEquity, difference } = getBalanceCheck(categories);
+  const previousCheck = getBalanceCheck(prevCategories);
+  const previousLiabilitiesAndEquity = previousCheck.totalLiabilitiesAndEquity;
   const reconciliation = [
-    { label: periodLabel, difference: totalAssets - totalLiabilitiesAndEquity, suspense: balance?.openingBalanceSuspense ?? 0 },
-    { label: prevPeriodLabel, difference: prevCategories.totalAssets - previousLiabilitiesAndEquity, suspense: prevBalance?.openingBalanceSuspense ?? 0 },
+    { label: periodLabel, difference, suspense: balance?.openingBalanceSuspense ?? 0 },
+    { label: prevPeriodLabel, difference: previousCheck.difference, suspense: prevBalance?.openingBalanceSuspense ?? 0 },
   ];
   const hasDifference = reconciliation.some(({ difference }) => difference !== 0);
   const hasOpeningBalance = reconciliation.some(({ suspense }) => suspense !== 0);

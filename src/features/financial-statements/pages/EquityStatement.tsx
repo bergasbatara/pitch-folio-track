@@ -1,3 +1,5 @@
+import { createEquityPdf } from '../lib/statementPdf';
+import { type StatementReport, type BalanceSnapshot, EMPTY_BALANCE, getEquityValues } from '../lib/statementValues';
 import { formatReportPeriod, formatReportRange, getReportPeriods, reportDateParam } from '../lib/reportPeriods';
 import { ReportPeriodControls } from '../components/ReportPeriodControls';
 import { MainLayout } from '@/components/layout/MainLayout';
@@ -7,36 +9,19 @@ import { Download, Scale } from 'lucide-react';
 import { subDays } from 'date-fns';
 import { useEffect, useMemo, useState } from 'react';
 import { useCompanyProfile } from '@/features/onboarding';
-import jsPDF from 'jspdf';
 import { cn } from '@/lib/utils';
 import { useErrorToast } from '@/shared/hooks/useErrorToast';
 import { useToast } from '@/components/ui/use-toast';
-
-type ReportData = {
-  totals: {
-    revenue: number;
-    expense: number;
-    netProfit: number;
-  };
-};
-
-type BalanceSnapshot = {
-  categories: {
-    equityCapital: number;
-    retainedEarnings: number;
-    totalEquity: number;
-  };
-};
 
 export default function EquityStatement() {
   const [date, setDate] = useState(() => new Date());
   const [period, setPeriod] = useState<'yearToMonth' | 'yearly'>('yearToMonth');
   const { company, error: companyError } = useCompanyProfile();
-  const [report, setReport] = useState<ReportData | null>(null);
+  const [report, setReport] = useState<StatementReport | null>(null);
   const [startBalance, setStartBalance] = useState<BalanceSnapshot | null>(null);
   const [endBalance, setEndBalance] = useState<BalanceSnapshot | null>(null);
   const [comparison, setComparison] = useState<{
-    report: ReportData;
+    report: StatementReport;
     startBalance: BalanceSnapshot;
     endBalance: BalanceSnapshot;
   } | null>(null);
@@ -55,11 +40,6 @@ export default function EquityStatement() {
   const prevFrom = reportDateParam(previous.start);
   const prevTo = reportDateParam(previous.end);
   const periodLabel = formatReportPeriod(current, period);
-
-  const emptyCategories = useMemo(
-    () => ({ equityCapital: 0, retainedEarnings: 0, totalEquity: 0 }),
-    [],
-  );
 
   const reportKey = JSON.stringify([company?.id, period, from, to, prevFrom, prevTo]);
   const [request, setRequest] = useState<{ key: string; loaded: boolean }>();
@@ -110,39 +90,19 @@ export default function EquityStatement() {
     return () => controller.abort();
   }, [company?.id, current, previous, from, to, prevFrom, prevTo, reportKey, toast]);
 
-  const startCategories = startBalance?.categories ?? emptyCategories;
-  const endCategories = endBalance?.categories ?? emptyCategories;
-  const beginningEquity = startCategories.totalEquity;
+  const endCategories = endBalance?.categories ?? EMPTY_BALANCE;
+  const equity = getEquityValues(report, startBalance?.categories ?? EMPTY_BALANCE, endCategories);
+  const { beginningEquity, endingEquity, netIncome, additionalCapital, withdrawals, otherMovement } = equity;
   const totalRevenue = report?.totals.revenue ?? 0;
   const totalExpenses = report?.totals.expense ?? 0;
-  const netIncome = report?.totals.netProfit ?? 0;
-  const capitalMovement = endCategories.equityCapital - startCategories.equityCapital;
-  const additionalCapital = capitalMovement > 0 ? capitalMovement : 0;
-  const endingEquity = endCategories.totalEquity;
-  const withdrawals = Math.max(beginningEquity + additionalCapital + netIncome - endingEquity, 0);
   const retainedEarnings = endCategories.retainedEarnings;
+  const previousEquity = comparison
+    ? getEquityValues(comparison.report, comparison.startBalance.categories, comparison.endBalance.categories)
+    : null;
 
   const exportToPDF = () => {
-    const doc = new jsPDF();
-    doc.setFontSize(16);
-    doc.text('LAPORAN PERUBAHAN EKUITAS', 105, 20, { align: 'center' });
-    doc.setFontSize(11);
-    doc.text(`Periode: ${formatReportRange(current)}`, 105, 30, { align: 'center' });
-    
-    doc.setFontSize(12);
-    doc.text(`Ekuitas Awal: ${formatCurrency(beginningEquity)}`, 20, 50);
-    doc.text(`Tambah: Laba Bersih: ${formatCurrency(netIncome)}`, 20, 65);
-    doc.text(`Tambah: Setoran Modal: ${formatCurrency(additionalCapital)}`, 20, 75);
-    doc.text(`Kurang: Penarikan (Prive): ${formatCurrency(withdrawals)}`, 20, 85);
-    doc.text(`Ekuitas Akhir: ${formatCurrency(endingEquity)}`, 20, 100);
-    
-    if (comparison) {
-      doc.text(`Pembanding: ${formatReportRange(previous)}`, 20, 125);
-      doc.text(`Ekuitas Awal: ${formatCurrency(comparison.startBalance.categories.totalEquity)}`, 20, 137);
-      doc.text(`Laba Bersih: ${formatCurrency(comparison.report.totals.netProfit)}`, 20, 147);
-      doc.text(`Ekuitas Akhir: ${formatCurrency(comparison.endBalance.categories.totalEquity)}`, 20, 157);
-    }
-
+    if (!previousEquity) return;
+    const doc = createEquityPdf(company?.name ?? '', { current, previous }, equity, previousEquity);
     doc.save(`Ekuitas_${from}_${to}.pdf`);
   };
 
@@ -189,24 +149,30 @@ export default function EquityStatement() {
                     </span>
                   </div>
                   <div className="flex justify-between items-center">
-                    <span>Tambah: Setoran Modal</span>
+                    <span>Setoran Modal Neto</span>
                     <span className="font-semibold text-emerald-500">+{formatCurrency(additionalCapital)}</span>
                   </div>
                   <div className="flex justify-between items-center">
-                    <span>Kurang: Penarikan (Prive)</span>
-                    <span className="font-semibold text-destructive">-{formatCurrency(withdrawals)}</span>
+                    <span>Penarikan Modal Neto</span>
+                    <span className="font-semibold text-destructive">{formatCurrency(withdrawals ? -withdrawals : 0)}</span>
                   </div>
+                  {otherMovement !== 0 && (
+                    <div className="flex justify-between items-center">
+                      <span>Perubahan Ekuitas Lainnya</span>
+                      <span className="font-semibold">{formatCurrency(otherMovement)}</span>
+                    </div>
+                  )}
                 </div>
 
                 <div className="flex justify-between items-center p-4 bg-primary/10 rounded-lg border border-primary/30">
                   <span className="font-bold text-lg">Ekuitas Akhir Periode</span>
                   <span className="text-2xl font-bold text-primary">{formatCurrency(endingEquity)}</span>
                 </div>
-                {comparison && (
+                {previousEquity && (
                   <p className="text-sm text-muted-foreground">
-                    Pembanding · Ekuitas awal {formatCurrency(comparison.startBalance.categories.totalEquity)}
-                    {' · '}Laba bersih {formatCurrency(comparison.report.totals.netProfit)}
-                    {' · '}Ekuitas akhir {formatCurrency(comparison.endBalance.categories.totalEquity)}
+                    Pembanding · Ekuitas awal {formatCurrency(previousEquity.beginningEquity)}
+                    {' · '}Laba bersih {formatCurrency(previousEquity.netIncome)}
+                    {' · '}Ekuitas akhir {formatCurrency(previousEquity.endingEquity)}
                   </p>
                 )}
               </CardContent>

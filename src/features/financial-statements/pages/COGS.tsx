@@ -1,3 +1,4 @@
+import { type StatementReport, type BalanceSnapshot, EMPTY_BALANCE, getCogsValues } from '../lib/statementValues';
 import { formatReportPeriod, formatReportRange, getReportPeriods, reportDateParam } from '../lib/reportPeriods';
 import { ReportPeriodControls, MONTHLY_AND_YEARLY } from '../components/ReportPeriodControls';
 import { MainLayout } from '@/components/layout/MainLayout';
@@ -12,30 +13,11 @@ import jsPDF from 'jspdf';
 import { useErrorToast } from '@/shared/hooks/useErrorToast';
 import { useToast } from '@/components/ui/use-toast';
 
-type ReportData = {
-  totals: {
-    revenue: number;
-  };
-  accounts: Array<{
-    id: string;
-    code: string;
-    name: string;
-    type: string;
-    net: number;
-  }>;
-};
-
-type BalanceSnapshot = {
-  categories: {
-    inventory: number;
-  };
-};
-
 export default function COGS() {
   const [date, setDate] = useState(() => new Date());
   const [period, setPeriod] = useState<'monthly' | 'yearly'>('monthly');
   const { company, error: companyError } = useCompanyProfile();
-  const [report, setReport] = useState<ReportData | null>(null);
+  const [report, setReport] = useState<StatementReport | null>(null);
   const [startBalance, setStartBalance] = useState<BalanceSnapshot | null>(null);
   const [endBalance, setEndBalance] = useState<BalanceSnapshot | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -51,8 +33,6 @@ export default function COGS() {
   const from = reportDateParam(current.start);
   const to = reportDateParam(current.end);
   const periodLabel = formatReportPeriod(current, period);
-
-  const emptyCategories = useMemo(() => ({ inventory: 0 }), []);
 
   const reportKey = JSON.stringify([company?.id, period, from, to]);
   const [request, setRequest] = useState<{ key: string; loaded: boolean }>();
@@ -101,27 +81,14 @@ export default function COGS() {
     return () => controller.abort();
   }, [company?.id, current, from, to, reportKey, toast]);
 
-  const sumByKeywords = (keywords: string[]) =>
-    (report?.accounts ?? [])
-      .filter((acc) => acc.type === 'expense' && keywords.some((kw) => acc.name.toLowerCase().includes(kw)))
-      .reduce((sum, acc) => sum + acc.net, 0);
-
-  const startCategories = startBalance?.categories ?? emptyCategories;
-  const endCategories = endBalance?.categories ?? emptyCategories;
-  const beginningInventory = startCategories.inventory;
-  const endingInventory = endCategories.inventory;
-  const purchasedValue = sumByKeywords(['pembelian']);
-  const reportedCogs = sumByKeywords(['hpp', 'harga pokok penjualan']);
-  const calculatedCogs = beginningInventory + purchasedValue - endingInventory;
-  const cogs = reportedCogs !== 0 ? reportedCogs : calculatedCogs;
-  const totalRevenue = report?.totals.revenue ?? 0;
-  const grossProfit = totalRevenue - cogs;
-  const grossProfitMargin = totalRevenue > 0 ? (grossProfit / totalRevenue) * 100 : 0;
+  const {
+    beginningInventory, endingInventory, purchasedValue, reportedCogs, cogs, totalRevenue, grossProfit, grossProfitMargin,
+  } = getCogsValues(report, startBalance?.categories ?? EMPTY_BALANCE, endBalance?.categories ?? EMPTY_BALANCE);
   const hppComponents = [
     { label: 'Persediaan Awal', value: beginningInventory },
     { label: 'Pembelian Bersih', value: purchasedValue },
     { label: 'Persediaan Akhir', value: -endingInventory },
-    { label: reportedCogs !== 0 ? 'HPP dari Jurnal Expense' : 'HPP Terkalkulasi', value: cogs },
+    { label: reportedCogs !== 0 ? 'HPP dari Jurnal Beban' : 'HPP Terkalkulasi', value: cogs },
   ];
 
   const exportToPDF = () => {

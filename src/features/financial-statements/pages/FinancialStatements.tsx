@@ -1,3 +1,4 @@
+import { CompleteReportExportButton } from '../components/CompleteReportExportButton';
 import { formatReportPeriod, formatReportRange, getReportPeriods, reportDateParam, REPORT_PERIOD_LABELS } from '../lib/reportPeriods';
 import { ReportPeriodControls, STANDARD_PERIODS } from '../components/ReportPeriodControls';
 import { useEffect, useMemo, useState } from 'react';
@@ -312,10 +313,15 @@ export default function FinancialStatements() {
           <div className="flex gap-2 flex-wrap">
             <ReportPeriodControls<typeof period> date={date} period={period} periods={STANDARD_PERIODS} label={periodLabel}
               onDateChange={setDate} onPeriodChange={setPeriod} />
-            <Button onClick={exportToPDF} className="gap-2" disabled={!reportReady}>
+            <Button onClick={exportToPDF} variant="outline" className="gap-2" disabled={!reportReady}>
               <Download className="h-4 w-4" />
               Ekspor PDF
             </Button>
+            {company?.id && (
+              <CompleteReportExportButton key={reportKey} companyId={company.id} companyName={company.name}
+                periods={{ current, previous }}
+                report={reportReady ? report : null} previousReport={reportReady ? prevReport : null} />
+            )}
           </div>
         </div>
 

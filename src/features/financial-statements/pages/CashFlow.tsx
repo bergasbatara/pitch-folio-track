@@ -1,3 +1,4 @@
+import { type StatementReport, type BalanceSnapshot, EMPTY_BALANCE, getCashFlowValues } from '../lib/statementValues';
 import { formatReportPeriod, formatReportRange, getReportPeriods, reportDateParam } from '../lib/reportPeriods';
 import { ReportPeriodControls, MONTHLY_AND_YEARLY } from '../components/ReportPeriodControls';
 import { MainLayout } from '@/components/layout/MainLayout';
@@ -12,45 +13,12 @@ import { cn } from '@/lib/utils';
 import { useErrorToast } from '@/shared/hooks/useErrorToast';
 import { useToast } from '@/components/ui/use-toast';
 
-type ReportData = {
-  totals: {
-    revenue: number;
-    expense: number;
-    netProfit: number;
-  };
-  accounts: Array<{
-    id: string;
-    code: string;
-    name: string;
-    type: string;
-    net: number;
-  }>;
-};
-
-type BalanceSnapshot = {
-  asOf: string;
-  categories: {
-    cash: number;
-    receivable: number;
-    inventory: number;
-    prepaid: number;
-    prepaidTax: number;
-    otherCurrentAssets: number;
-    fixedAssetsGross: number;
-    payables: number;
-    bankDebtShort: number;
-    bankDebtLong: number;
-    financingDebt: number;
-    totalCurrentLiabilities: number;
-  };
-};
-
 export default function CashFlow() {
   const [date, setDate] = useState(() => new Date());
   const [period, setPeriod] = useState<'monthly' | 'yearly'>('monthly');
   const { company, error: companyError } = useCompanyProfile();
-  const [report, setReport] = useState<ReportData | null>(null);
-  const [prevReport, setPrevReport] = useState<ReportData | null>(null);
+  const [report, setReport] = useState<StatementReport | null>(null);
+  const [prevReport, setPrevReport] = useState<StatementReport | null>(null);
   const [startBalance, setStartBalance] = useState<BalanceSnapshot | null>(null);
   const [endBalance, setEndBalance] = useState<BalanceSnapshot | null>(null);
   const [prevStartBalance, setPrevStartBalance] = useState<BalanceSnapshot | null>(null);
@@ -71,21 +39,6 @@ export default function CashFlow() {
   const prevTo = reportDateParam(previous.end);
   const periodLabel = formatReportPeriod(current, period);
   const prevPeriodLabel = formatReportPeriod(previous, period);
-
-  const emptyCategories: BalanceSnapshot['categories'] = useMemo(() => ({
-    cash: 0,
-    receivable: 0,
-    inventory: 0,
-    prepaid: 0,
-    prepaidTax: 0,
-    otherCurrentAssets: 0,
-    fixedAssetsGross: 0,
-    payables: 0,
-    bankDebtShort: 0,
-    bankDebtLong: 0,
-    financingDebt: 0,
-    totalCurrentLiabilities: 0,
-  }), []);
 
   const reportKey = JSON.stringify([company?.id, period, from, to, prevFrom, prevTo]);
   const [request, setRequest] = useState<{ key: string; loaded: boolean }>();
@@ -159,108 +112,19 @@ export default function CashFlow() {
     return () => controller.abort();
   }, [company?.id, current, previous, from, to, prevFrom, prevTo, reportKey, toast]);
 
-  const currentStart = startBalance?.categories ?? emptyCategories;
-  const currentEnd = endBalance?.categories ?? emptyCategories;
-  const prevStart = prevStartBalance?.categories ?? emptyCategories;
-  const prevEnd = prevEndBalance?.categories ?? emptyCategories;
-
-  const sumByKeywords = (items: ReportData['accounts'] | undefined, keywords: string[]) => {
-    if (!items) return 0;
-    const lower = (value: string) => value.toLowerCase();
-    return items
-      .filter((acc) => keywords.some((kw) => lower(acc.name).includes(kw)))
-      .reduce((sum, acc) => sum + acc.net, 0);
-  };
-
-  const netIncome = report?.totals.netProfit ?? 0;
-  const prevNetIncome = prevReport?.totals.netProfit ?? 0;
-  const depreciation = sumByKeywords(report?.accounts, ['penyusutan']);
-  const prevDepreciation = sumByKeywords(prevReport?.accounts, ['penyusutan']);
-  const taxExpense = sumByKeywords(report?.accounts, ['beban pajak', 'pph']);
-  const prevTaxExpense = sumByKeywords(prevReport?.accounts, ['beban pajak', 'pph']);
-
-  const receivableEffect = -(currentEnd.receivable - currentStart.receivable);
-  const inventoryEffect = -(currentEnd.inventory - currentStart.inventory);
-  const prepaidEffect = -(currentEnd.prepaid - currentStart.prepaid);
-  const prepaidTaxEffect = -(currentEnd.prepaidTax - currentStart.prepaidTax);
-  const otherAssetEffect = -(currentEnd.otherCurrentAssets - currentStart.otherCurrentAssets);
-  const payableEffect = currentEnd.payables - currentStart.payables;
-
-  const prevReceivableEffect = -(prevEnd.receivable - prevStart.receivable);
-  const prevInventoryEffect = -(prevEnd.inventory - prevStart.inventory);
-  const prevPrepaidEffect = -(prevEnd.prepaid - prevStart.prepaid);
-  const prevPrepaidTaxEffect = -(prevEnd.prepaidTax - prevStart.prepaidTax);
-  const prevOtherAssetEffect = -(prevEnd.otherCurrentAssets - prevStart.otherCurrentAssets);
-  const prevPayableEffect = prevEnd.payables - prevStart.payables;
-
-  const netOperatingCashFlow =
-    netIncome +
-    depreciation +
-    receivableEffect +
-    inventoryEffect +
-    prepaidEffect +
-    prepaidTaxEffect +
-    otherAssetEffect +
-    payableEffect;
-
-  const prevOperatingCashFlow =
-    prevNetIncome +
-    prevDepreciation +
-    prevReceivableEffect +
-    prevInventoryEffect +
-    prevPrepaidEffect +
-    prevPrepaidTaxEffect +
-    prevOtherAssetEffect +
-    prevPayableEffect;
-
-  const fixedAssetChange = currentEnd.fixedAssetsGross - currentStart.fixedAssetsGross;
-  const prevFixedAssetChange = prevEnd.fixedAssetsGross - prevStart.fixedAssetsGross;
-  const purchaseAsset = fixedAssetChange > 0 ? fixedAssetChange : 0;
-  const saleAsset = fixedAssetChange < 0 ? -fixedAssetChange : 0;
-  const prevPurchaseAsset = prevFixedAssetChange > 0 ? prevFixedAssetChange : 0;
-  const prevSaleAsset = prevFixedAssetChange < 0 ? -prevFixedAssetChange : 0;
-  const netInvesting = saleAsset - purchaseAsset;
-  const prevNetInvesting = prevSaleAsset - prevPurchaseAsset;
-
-  const bankDebtChange = (currentEnd.bankDebtShort + currentEnd.bankDebtLong) - (currentStart.bankDebtShort + currentStart.bankDebtLong);
-  const prevBankDebtChange = (prevEnd.bankDebtShort + prevEnd.bankDebtLong) - (prevStart.bankDebtShort + prevStart.bankDebtLong);
-  const bankDebtPayment = bankDebtChange < 0 ? -bankDebtChange : 0;
-  const bankDebtProceeds = bankDebtChange > 0 ? bankDebtChange : 0;
-  const prevBankDebtPayment = prevBankDebtChange < 0 ? -prevBankDebtChange : 0;
-  const prevBankDebtProceeds = prevBankDebtChange > 0 ? prevBankDebtChange : 0;
-
-  const financingDebtChange = currentEnd.financingDebt - currentStart.financingDebt;
-  const prevFinancingDebtChange = prevEnd.financingDebt - prevStart.financingDebt;
-  const financingPayment = financingDebtChange < 0 ? -financingDebtChange : 0;
-  const financingProceeds = financingDebtChange > 0 ? financingDebtChange : 0;
-  const prevFinancingPayment = prevFinancingDebtChange < 0 ? -prevFinancingDebtChange : 0;
-  const prevFinancingProceeds = prevFinancingDebtChange > 0 ? prevFinancingDebtChange : 0;
-
-  const netFinancing = bankDebtProceeds - bankDebtPayment + financingProceeds - financingPayment;
-  const prevNetFinancing = prevBankDebtProceeds - prevBankDebtPayment + prevFinancingProceeds - prevFinancingPayment;
-
-  const beginningBalance = currentStart.cash;
-  const endingBalance = currentEnd.cash;
-  const cashChange = endingBalance - beginningBalance;
-
-  const prevBeginningBalance = prevStart.cash;
-  const prevEndingBalance = prevEnd.cash;
-  const prevCashChange = prevEndingBalance - prevBeginningBalance;
-
-  const workingCapitalEffect =
-    receivableEffect +
-    inventoryEffect +
-    prepaidEffect +
-    prepaidTaxEffect +
-    otherAssetEffect +
-    payableEffect;
-  const prevWorkingCapitalEffect =
-    prevReceivableEffect +
-    prevInventoryEffect +
-    prevPrepaidEffect +
-    prevPrepaidTaxEffect +
-    prevOtherAssetEffect +
-    prevPayableEffect;
+  const {
+    netIncome, depreciation, taxExpense, receivableEffect, inventoryEffect, prepaidEffect, otherAssetEffect,
+    workingCapitalEffect, netOperatingCashFlow, purchaseAsset, saleAsset, netInvesting, bankDebtPayment,
+    bankDebtProceeds, netFinancing, beginningBalance, endingBalance, cashChange,
+  } = getCashFlowValues(report, startBalance?.categories ?? EMPTY_BALANCE, endBalance?.categories ?? EMPTY_BALANCE);
+  const {
+    netIncome: prevNetIncome, depreciation: prevDepreciation, receivableEffect: prevReceivableEffect,
+    inventoryEffect: prevInventoryEffect, prepaidEffect: prevPrepaidEffect, otherAssetEffect: prevOtherAssetEffect,
+    netOperatingCashFlow: prevOperatingCashFlow, purchaseAsset: prevPurchaseAsset, saleAsset: prevSaleAsset,
+    netInvesting: prevNetInvesting, bankDebtPayment: prevBankDebtPayment, bankDebtProceeds: prevBankDebtProceeds,
+    netFinancing: prevNetFinancing, beginningBalance: prevBeginningBalance, endingBalance: prevEndingBalance,
+    cashChange: prevCashChange,
+  } = getCashFlowValues(prevReport, prevStartBalance?.categories ?? EMPTY_BALANCE, prevEndBalance?.categories ?? EMPTY_BALANCE);
 
   const exportToPDF = () => {
     const doc = new jsPDF('p', 'mm', 'a4');

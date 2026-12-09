@@ -3,6 +3,8 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterAll, afterEach, beforeAll, expect, it, vi } from 'vitest';
 import BalanceSheet from './BalanceSheet';
 import CashFlow from './CashFlow';
+import FinancialStatements from './FinancialStatements';
+import { EMPTY_BALANCE } from '../lib/statementValues';
 
 const { pdfText, pdfSave } = vi.hoisted(() => ({ pdfText: vi.fn(), pdfSave: vi.fn() }));
 
@@ -12,18 +14,25 @@ vi.mock('@/components/layout/MainLayout', () => ({
 vi.mock('@/features/onboarding', () => ({
   useCompanyProfile: () => ({ company: { id: 'company', name: 'Perusahaan Uji' }, error: null }),
 }));
-vi.mock('jspdf', () => ({
-  default: class {
+vi.mock('jspdf', () => {
+  class Pdf {
     text = pdfText;
     save = pdfSave;
     setFontSize = vi.fn();
     setFont = vi.fn();
     setDrawColor = vi.fn();
     setLineWidth = vi.fn();
+    setTextColor = vi.fn();
+    setFillColor = vi.fn();
+    rect = vi.fn();
     line = vi.fn();
+    addPage = vi.fn();
+    setPage = vi.fn();
+    getNumberOfPages = () => this.addPage.mock.calls.length + 1;
     splitTextToSize = vi.fn((text: string) => [text]);
-  },
-}));
+  }
+  return { default: Pdf, jsPDF: Pdf };
+});
 
 beforeAll(() => {
   Object.defineProperty(Element.prototype, 'scrollIntoView', { configurable: true, value: vi.fn() });
@@ -107,4 +116,34 @@ it('shows the true liabilities and equity totals, the difference, and fixed-asse
   expect(pdfText.mock.calls.slice(differenceRow + 1, differenceRow + 3).map(([text]) => text)).toEqual([
     '-10.000.000', '-1.000.000',
   ]);
+});
+
+it('downloads one package using balance snapshots from the selected reporting period', async () => {
+  const fetchReport = vi.fn(async (url: string) => ({
+    ok: true,
+    json: async () => url.includes('/balance')
+      ? { categories: { ...EMPTY_BALANCE, inventory: 25_000 } }
+      : { accounts: [], totals: { revenue: 0, expense: 0, netProfit: 0 } },
+  }));
+  vi.stubGlobal('fetch', fetchReport);
+
+  render(<FinancialStatements />);
+  fireEvent.keyDown(screen.getByRole('combobox', { name: 'Jenis periode laporan' }), { key: 'ArrowDown' });
+  fireEvent.keyDown(await screen.findByRole('option', { name: 'Tahunan' }), { key: 'Enter' });
+
+  fireEvent.change(screen.getByRole('spinbutton', { name: 'Tahun laporan' }), { target: { value: '2024' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Terapkan' }));
+
+  const packageButton = screen.getByRole('button', { name: 'Ekspor Paket PDF' });
+  await waitFor(() => expect(packageButton).toBeEnabled());
+  fireEvent.click(packageButton);
+  await waitFor(() => expect(pdfSave).toHaveBeenCalledTimes(1));
+
+  const snapshots = fetchReport.mock.calls.map(([url]) => new URL(url))
+    .filter((url) => url.pathname.endsWith('/reports/balance'))
+    .map((url) => url.searchParams.get('asOf'));
+  expect(snapshots).toEqual(['2023-12-31', '2024-12-31', '2022-12-31']);
+  expect(pdfSave).toHaveBeenCalledWith('Paket_Laporan_Keuangan_2024-01-01_2024-12-31.pdf');
+  expect(screen.getByRole('button', { name: /^Ekspor PDF$/ })).toBeEnabled();
+  expect(pdfText.mock.calls.map(([text]) => text)).toContain('Catatan atas Laporan Keuangan');
 });
