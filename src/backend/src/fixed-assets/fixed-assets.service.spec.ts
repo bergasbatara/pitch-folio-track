@@ -49,6 +49,7 @@ describe("FixedAssetsService", () => {
     prisma.companyMember.findUnique.mockResolvedValue({ role: "owner" });
     prisma.$transaction.mockImplementation(async (callback: any) =>
       callback({
+        company: { findUniqueOrThrow: jest.fn().mockResolvedValue({ closedThrough: null }) },
         fixedAsset: {
           create: jest.fn().mockResolvedValue({
             id: "asset-1",

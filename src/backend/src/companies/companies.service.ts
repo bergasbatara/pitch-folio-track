@@ -68,24 +68,25 @@ export class CompaniesService {
 
   async updateCompany(userId: string, companyId: string, dto: UpdateCompanyDto) {
     await this.assertOwner(userId, companyId);
-    const closedThrough =
-      dto.closedThrough === undefined
-        ? undefined
-        : dto.closedThrough === null
-          ? null
-          : new Date(dto.closedThrough);
-
-    return this.prisma.company.update({
-      where: { id: companyId },
-      data: {
-        name: dto.name,
-        address: dto.address,
-        phone: dto.phone,
-        email: dto.email,
-        taxId: dto.taxId,
-        currency: dto.currency,
-        closedThrough,
-      },
+    const data = {
+      name: dto.name, address: dto.address, phone: dto.phone, email: dto.email,
+      taxId: dto.taxId, currency: dto.currency,
+    };
+    if (dto.closedThrough === undefined) return this.prisma.company.update({ where: { id: companyId }, data });
+    const closedThrough = dto.closedThrough ? new Date(dto.closedThrough.slice(0, 10) + "T00:00:00Z") : null;
+    return this.prisma.$transaction(async tx => {
+      const [previous] = await tx.$queryRaw<{ closedThrough: Date | null }[]>`SELECT "closedThrough" FROM "Company" WHERE id = ${companyId} FOR UPDATE`;
+      const updated = await tx.company.update({ where: { id: companyId }, data: { ...data, closedThrough } });
+      const before = previous.closedThrough?.toISOString().slice(0, 10) ?? null;
+      const after = closedThrough?.toISOString().slice(0, 10) ?? null;
+      if (before !== after) {
+        await tx.auditLog.create({ data: {
+          companyId, userId, entity: "Company", entityId: companyId,
+          action: before && (!after || after < before) ? "period_reopen" : "period_close",
+          metadata: { before, after },
+        } });
+      }
+      return updated;
     });
   }
 

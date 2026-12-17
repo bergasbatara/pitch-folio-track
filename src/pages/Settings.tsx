@@ -144,10 +144,7 @@ export default function SettingsPage() {
       setClosedThroughInput('');
       return;
     }
-    const year = company.closedThrough.getFullYear();
-    const month = `${company.closedThrough.getMonth() + 1}`.padStart(2, '0');
-    const day = `${company.closedThrough.getDate()}`.padStart(2, '0');
-    setClosedThroughInput(`${year}-${month}-${day}`);
+    setClosedThroughInput(company.closedThrough.toISOString().slice(0, 10));
   }, [company?.closedThrough]);
 
   const currentPlan = getCurrentPlan();
@@ -296,17 +293,19 @@ export default function SettingsPage() {
     }
   };
 
-  const handleSavePeriodClose = async () => {
+  const handleSavePeriodClose = async (nextDay: string) => {
+    const previous = company?.closedThrough?.toISOString().slice(0, 10);
+    if (previous && nextDay < previous && !window.confirm('Buka kembali periode yang terkunci? Perubahan ini akan dicatat di log audit.')) return;
     setIsSavingPeriodClose(true);
     try {
-      const nextValue = closedThroughInput
-        ? new Date(`${closedThroughInput}T23:59:59.999`)
+      const nextValue = nextDay
+        ? new Date(nextDay + 'T00:00:00Z')
         : null;
       await saveCompanyProfile({ closedThrough: nextValue });
       toast({
         title: 'Periode berhasil diperbarui',
         description: nextValue
-          ? `Transaksi sampai ${formatDateId(nextValue)} sekarang terkunci untuk perubahan langsung.`
+          ? `Transaksi sampai ${formatDateId(nextDay)} sekarang terkunci untuk perubahan langsung.`
           : 'Periode tutup buku dibuka kembali.',
       });
     } catch (error: any) {
@@ -828,10 +827,10 @@ export default function SettingsPage() {
                 <CardHeader>
                   <CardTitle className="flex items-center gap-2">
                     <History className="h-5 w-5 text-primary" />
-                    Period Close
+                    Tutup Buku
                   </CardTitle>
                   <CardDescription>
-                    Tutup periode sampai tanggal tertentu agar transaksi posted tidak bisa diedit, dihapus, atau dibalikkan langsung.
+                    Transaksi dan jurnal sampai tanggal ini dikunci. Periksa penyusutan dan neraca saldo sebelum menutup periode.
                   </CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-4">
@@ -848,13 +847,13 @@ export default function SettingsPage() {
                     Setelah periode ditutup, koreksi hanya boleh dilakukan di periode terbuka melalui jurnal penyesuaian atau reversal yang sah.
                   </div>
                   <div className="flex flex-wrap items-center gap-3">
-                    <Button onClick={handleSavePeriodClose} disabled={isSavingPeriodClose}>
-                      {isSavingPeriodClose ? 'Menyimpan...' : 'Simpan Period Close'}
+                    <Button onClick={() => handleSavePeriodClose(closedThroughInput)} disabled={isSavingPeriodClose || !closedThroughInput}>
+                      {isSavingPeriodClose ? 'Menyimpan...' : 'Tutup Buku'}
                     </Button>
                     <Button
                       variant="outline"
-                      onClick={() => setClosedThroughInput('')}
-                      disabled={isSavingPeriodClose}
+                      onClick={() => handleSavePeriodClose('')}
+                      disabled={isSavingPeriodClose || !company?.closedThrough}
                     >
                       Buka Kembali
                     </Button>

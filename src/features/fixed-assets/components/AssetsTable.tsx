@@ -46,8 +46,8 @@ export function AssetsTable({ assets, asOf, onEdit, onDelete }: Props) {
                 <TableCell className="text-right">{fmt(dep.accumulatedDepreciation)}</TableCell>
                 <TableCell className="text-right font-semibold">{a.acquisitionDate.slice(0, 10) <= asOf ? fmt(dep.bookValue) : '–'}</TableCell>
                 <TableCell className="text-right space-x-1">
-                  <Button variant="ghost" size="icon" onClick={() => onEdit(a)}><Pencil className="h-4 w-4" /></Button>
-                  <Button variant="ghost" size="icon" onClick={() => onDelete(a.id)}><Trash2 className="h-4 w-4 text-destructive" /></Button>
+                  <Button disabled={dep.accumulatedDepreciation > 0} variant="ghost" size="icon" onClick={() => onEdit(a)}><Pencil className="h-4 w-4" /></Button>
+                  <Button disabled={dep.accumulatedDepreciation > 0} variant="ghost" size="icon" onClick={() => onDelete(a.id)}><Trash2 className="h-4 w-4 text-destructive" /></Button>
                 </TableCell>
               </TableRow>
             );

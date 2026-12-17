@@ -9,8 +9,7 @@ export function useFixedAssets(companyId?: string, asOf?: string) {
   const [assets, setAssets] = useState<FixedAsset[]>([]);
   const { isLoading, isMutating, error, runLoad, runMutate } = useAsyncStatus();
 
-  useEffect(() => {
-    const load = async () => {
+  const refresh = useCallback(async () => {
       if (!companyId) return;
       await runLoad(async () => {
         const query = asOf ? `?asOf=${encodeURIComponent(asOf)}` : '';
@@ -19,9 +18,9 @@ export function useFixedAssets(companyId?: string, asOf?: string) {
         });
         setAssets(data);
       });
-    };
-    load();
   }, [companyId, asOf, runLoad]);
+
+  useEffect(() => { void refresh().catch(() => undefined); }, [refresh]);
 
   const addAsset = useCallback(async (data: FixedAssetFormData) => {
     if (!companyId) {
@@ -84,10 +83,10 @@ export function useFixedAssets(companyId?: string, asOf?: string) {
     });
   }, [companyId, assets, runMutate]);
 
-  return { assets, isLoading, isMutating, error, addAsset, updateAsset, deleteAsset };
+  return { assets, refresh, isLoading, isMutating, error, addAsset, updateAsset, deleteAsset };
 }
 
-const fetchJson = async <T,>(path: string, options: RequestInit): Promise<T> => {
+export const fetchJson = async <T,>(path: string, options: RequestInit): Promise<T> => {
   const headers = {
     'Content-Type': 'application/json',
     ...(options.headers ?? {}),

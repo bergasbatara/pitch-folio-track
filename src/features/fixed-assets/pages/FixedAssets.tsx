@@ -1,3 +1,4 @@
+import { DepreciationDialog } from "../components/DepreciationDialog";
 import { useState } from 'react';
 import { MainLayout } from '@/components/layout/MainLayout';
 import { Button } from '@/components/ui/button';
@@ -21,7 +22,7 @@ export default function FixedAssets() {
   const [editing, setEditing] = useState<FixedAsset | null>(null);
   const { company, error: companyError } = useCompanyProfile();
   const [asOf] = useState(todayInputValue);
-  const { assets, addAsset, updateAsset, deleteAsset, error: assetsError } = useFixedAssets(company?.id, asOf);
+  const { assets, refresh, addAsset, updateAsset, deleteAsset, error: assetsError } = useFixedAssets(company?.id, asOf);
   useErrorToast(companyError, 'Gagal memuat perusahaan');
   useErrorToast(assetsError, 'Gagal memuat aset');
 
@@ -50,7 +51,10 @@ export default function FixedAssets() {
           description={`Nilai buku dan penyusutan tercatat per ${formatDateId(asOf)}`}
           tip="Catat setiap barang berharga milik usaha Anda seperti kendaraan, peralatan, atau gedung. Nilai buku mencakup penyusutan yang sudah diposting."
           action={
-            <Button onClick={() => setIsModalOpen(true)} className="gap-2"><Plus className="h-4 w-4" />Tambah Aset</Button>
+            <div className="flex flex-wrap gap-2">
+              {company?.id && <DepreciationDialog companyId={company.id} refresh={refresh} />}
+              <Button onClick={() => setIsModalOpen(true)} className="gap-2"><Plus className="h-4 w-4" />Tambah Aset</Button>
+            </div>
           }
         />
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">

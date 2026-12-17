@@ -356,7 +356,7 @@ export class JournalsService {
     if (!company?.closedThrough) return;
 
     const boundary = new Date(company.closedThrough);
-    boundary.setHours(23, 59, 59, 999);
+    boundary.setUTCHours(23, 59, 59, 999);
     if (effectiveDate <= boundary) {
       throw new BadRequestException("This accounting period is closed. Record the correction in an open period using adjustment or reversal flow.");
     }

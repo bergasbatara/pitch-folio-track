@@ -22,6 +22,16 @@ export class FixedAssetsController {
     return this.fixedAssetsService.listAssets(req.user.sub, companyId, asOf);
   }
 
+  @Get("monthly-depreciation")
+  preview(@Req() req: { user: { sub: string } }, @Param("companyId") companyId: string, @Query("month") month: string) {
+    return this.fixedAssetsService.monthly(req.user.sub, companyId, month, false);
+  }
+
+  @Post("monthly-depreciation")
+  monthly(@Req() req: { user: { sub: string } }, @Param("companyId") companyId: string, @Body("month") month: string, @Body("version") version: string) {
+    return this.fixedAssetsService.monthly(req.user.sub, companyId, month, true, undefined, version ?? "");
+  }
+
   @Get(":assetId")
   get(
     @Req() req: { user: { sub: string } },

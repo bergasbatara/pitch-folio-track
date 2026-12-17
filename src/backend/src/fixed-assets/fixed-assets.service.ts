@@ -1,3 +1,5 @@
+import { createHash, randomUUID } from "node:crypto";
+import { monthEnd, monthlyCharge } from "./depreciation";
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
 import { PrismaService } from "../prisma/prisma.service";
 import { CreateFixedAssetDto } from "./dto/create-fixed-asset.dto";
@@ -54,6 +56,8 @@ export class FixedAssetsService {
   async createAsset(userId: string, companyId: string, dto: CreateFixedAssetDto) {
     await this.assertMember(userId, companyId);
     return this.prisma.$transaction(async (tx) => {
+      await this.assertOpen(tx, companyId, dto.acquisitionDate);
+      this.validateCost(dto.acquisitionCost, dto.residualValue ?? 0);
       const asset = await tx.fixedAsset.create({
         data: {
           companyId,
@@ -81,6 +85,9 @@ export class FixedAssetsService {
       throw new NotFoundException("Fixed asset not found");
     }
     return this.prisma.$transaction(async (tx) => {
+      await this.assertMutable(tx, companyId, assetId);
+      await this.assertOpen(tx, companyId, dto.acquisitionDate ?? existing.acquisitionDate);
+      this.validateCost(dto.acquisitionCost ?? existing.acquisitionCost, dto.residualValue ?? existing.residualValue);
       const updated = await tx.fixedAsset.update({
         where: { id: assetId },
         data: {
@@ -108,73 +115,90 @@ export class FixedAssetsService {
       throw new NotFoundException("Fixed asset not found");
     }
     return this.prisma.$transaction(async (tx) => {
-      await tx.journalEntry.deleteMany({
-        where: { companyId, sourceId: assetId, source: "fixed_asset" },
-      });
-      await tx.journalEntry.deleteMany({
-        where: { companyId, source: "depreciation", sourceId: { startsWith: `${assetId}:` } },
-      });
+      await this.assertMutable(tx, companyId, assetId);
+      await tx.journalEntry.deleteMany({ where: { companyId, sourceId: assetId, source: "fixed_asset" } });
       await tx.fixedAsset.delete({ where: { id: assetId } });
       return { success: true };
     });
   }
 
-  async postDepreciation(userId: string, companyId: string, assetId: string, date?: Date) {
-    await this.assertMember(userId, companyId);
-    const asset = await this.prisma.fixedAsset.findFirst({ where: { id: assetId, companyId } });
-    if (!asset) {
-      throw new NotFoundException("Fixed asset not found");
+  private validateCost(cost: number, residual: number) {
+    if (cost <= 0 || residual < 0 || residual > cost) throw new BadRequestException("Nilai perolehan atau residu tidak valid");
+  }
+
+  private async assertOpen(tx: Prisma.TransactionClient, companyId: string, date: Date) {
+    const company = await tx.company.findUniqueOrThrow({ where: { id: companyId }, select: { closedThrough: true } });
+    if (company.closedThrough && date.toISOString().slice(0, 10) <= company.closedThrough.toISOString().slice(0, 10)) {
+      throw new BadRequestException("Periode akuntansi sudah ditutup");
     }
-    if (asset.usefulLifeMonths <= 0) {
-      throw new BadRequestException("Asset has no depreciation");
+  }
+
+  private async assertMutable(tx: Prisma.TransactionClient, companyId: string, assetId: string) {
+    await tx.$queryRaw`SELECT id FROM "FixedAsset" WHERE "companyId"=${companyId} AND id=${assetId} FOR UPDATE`;
+    const asset = await tx.fixedAsset.findFirstOrThrow({ where: { companyId, id: assetId } });
+    await this.assertOpen(tx, companyId, asset.acquisitionDate);
+    if (await tx.journalEntry.findFirst({ where: { companyId, source: "depreciation", sourceId: { startsWith: assetId + ":" } } })) {
+      throw new BadRequestException("Aset dengan penyusutan tercatat tidak dapat diubah atau dihapus");
     }
-    const depreciable = asset.acquisitionCost - asset.residualValue;
-    const monthly = Math.round(depreciable / asset.usefulLifeMonths);
-    const entryDate = date ?? new Date();
-    const periodKey = `${entryDate.getFullYear()}-${String(entryDate.getMonth() + 1).padStart(2, "0")}`;
-    const sourceId = `${asset.id}:${periodKey}`;
+  }
 
-    return this.prisma.$transaction(async (tx) => {
-      await this.ensureDefaultAccounts(tx, companyId);
-      const expenseId = await this.getAccountIdByCode(tx, companyId, DEFAULT_ACCOUNT_CODES.depreciationExpense);
-      const accDepId = await this.getAccountIdByCode(tx, companyId, DEFAULT_ACCOUNT_CODES.accumulatedDepreciation);
+  async postDepreciation(userId: string, companyId: string, assetId: string, date = new Date()) {
+    const asset = await this.getAsset(userId, companyId, assetId);
+    if (asset.usefulLifeMonths <= 0) throw new BadRequestException("Asset has no depreciation");
+    const result = await this.monthly(userId, companyId, date.toISOString().slice(0, 7), true, assetId);
+    if (!result.items.length) throw new BadRequestException("Tidak ada penyusutan baru untuk bulan ini");
+    return result.items[0];
+  }
 
-      const existing = await tx.journalEntry.findFirst({
-        where: { companyId, source: "depreciation", sourceId },
-      });
-
-      if (!existing) {
-        const entry = await tx.journalEntry.create({
-          data: {
-            companyId,
-            date: entryDate,
-            memo: `Penyusutan ${asset.name} (${periodKey})`,
-            source: "depreciation",
-            sourceId,
-            status: "posted",
-          },
-        });
-        await tx.journalLine.createMany({
-          data: [
-            { entryId: entry.id, accountId: expenseId, debit: monthly, credit: 0 },
-            { entryId: entry.id, accountId: accDepId, debit: 0, credit: monthly },
-          ],
-        });
-        return entry;
+  async monthly(userId: string, companyId: string, month: string, post: boolean, assetId?: string, expected?: string) {
+    const member = await this.assertMember(userId, companyId);
+    if (post && member.role !== "owner") throw new ForbiddenException("Owner role required");
+    const date = monthEnd(month);
+    if (date.toISOString().slice(0, 10) > new Date().toISOString().slice(0, 10)) {
+      throw new BadRequestException("Pilih bulan yang sudah berakhir");
+    }
+    return this.prisma.$transaction(async tx => {
+      if (post) {
+        await tx.$queryRaw`SELECT id FROM "FixedAsset" WHERE "companyId"=${companyId} ORDER BY id FOR UPDATE`;
       }
-
-      await tx.journalEntry.update({
-        where: { id: existing.id },
-        data: { date: entryDate, memo: `Penyusutan ${asset.name} (${periodKey})`, status: "posted" },
+      await this.assertOpen(tx, companyId, date);
+      const assets = await tx.fixedAsset.findMany({ where: { companyId, id: assetId }, orderBy: [{ name: "asc" }, { id: "asc" }] });
+      const entries = await tx.journalEntry.findMany({
+        where: { companyId, source: "depreciation", status: "posted" },
+        select: { sourceId: true, lines: { where: { account: { code: DEFAULT_ACCOUNT_CODES.accumulatedDepreciation } },
+          select: { debit: true, credit: true } } },
       });
-      await tx.journalLine.deleteMany({ where: { entryId: existing.id } });
-      await tx.journalLine.createMany({
-        data: [
-          { entryId: existing.id, accountId: expenseId, debit: monthly, credit: 0 },
-          { entryId: existing.id, accountId: accDepId, debit: 0, credit: monthly },
-        ],
+      const posted = new Map<string, number>();
+      const periods = new Set(entries.map(e => e.sourceId));
+      for (const entry of entries) {
+        const id = entry.sourceId?.split(":")[0];
+        if (id) posted.set(id, (posted.get(id) ?? 0) + entry.lines.reduce((sum, l) => sum + l.credit - l.debit, 0));
+      }
+      const items = assets.flatMap(asset => {
+        const sourceId = asset.id + ":" + month;
+        if (periods.has(sourceId)) return [];
+        const amount = monthlyCharge(asset, date, posted.get(asset.id) ?? 0);
+        return amount > 0 ? [{ sourceId, name: asset.name, amount }] : [];
       });
-      return existing;
+      const version = createHash("sha256").update(JSON.stringify(items)).digest("hex");
+      if (post && expected !== undefined && expected !== version && items.length) {
+        throw new BadRequestException("Daftar aset berubah. Periksa kembali pratinjau.");
+      }
+      if (post && items.length) {
+        await this.ensureDefaultAccounts(tx, companyId);
+        const expense = await this.getAccountIdByCode(tx, companyId, DEFAULT_ACCOUNT_CODES.depreciationExpense);
+        const contra = await this.getAccountIdByCode(tx, companyId, DEFAULT_ACCOUNT_CODES.accumulatedDepreciation);
+        const ids = items.map(() => randomUUID());
+        await tx.journalEntry.createMany({ data: items.map((item, i) => ({
+          id: ids[i], companyId, date, source: "depreciation", sourceId: item.sourceId, status: "posted" as const,
+          memo: "Penyusutan " + item.name + " (" + month + ")",
+        })) });
+        await tx.journalLine.createMany({ data: items.flatMap((item, i) => [
+          { entryId: ids[i], accountId: expense, debit: item.amount, credit: 0 },
+          { entryId: ids[i], accountId: contra, debit: 0, credit: item.amount },
+        ]) });
+      }
+      return { version, items, total: items.reduce((sum, item) => sum + item.amount, 0) };
     });
   }
 
@@ -185,6 +209,7 @@ export class FixedAssetsService {
     if (!membership) {
       throw new ForbiddenException("Not a member of this company");
     }
+    return membership;
   }
 
   private async ensureDefaultAccounts(tx: Prisma.TransactionClient, companyId: string) {

@@ -1,4 +1,4 @@
-import { ConflictException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
 import { PrismaService } from "../prisma/prisma.service";
 import { CreateTaxCodeDto } from "./dto/create-tax-code.dto";
 import { UpdateTaxCodeDto } from "./dto/update-tax-code.dto";
@@ -103,6 +103,11 @@ export class TaxesService {
   async postTaxSettlement(userId: string, companyId: string, dto: PostTaxSettlementDto) {
     await this.assertOwner(userId, companyId);
     return this.prisma.$transaction(async (tx) => {
+      const date = dto.date ?? new Date();
+      const company = await tx.company.findUniqueOrThrow({ where: { id: companyId } });
+      if (company.closedThrough && date.toISOString().slice(0,10) <= company.closedThrough.toISOString().slice(0,10)) {
+        throw new BadRequestException("Periode akuntansi sudah ditutup");
+      }
       await this.ensureDefaultAccounts(tx, companyId);
       const taxPayableId = await this.getAccountIdByCode(tx, companyId, DEFAULT_ACCOUNT_CODES.taxPayable);
       const cashId = await this.getAccountIdByCode(tx, companyId, DEFAULT_ACCOUNT_CODES.cash);
@@ -119,7 +124,7 @@ export class TaxesService {
       const entry = await tx.journalEntry.create({
         data: {
           companyId,
-          date: dto.date ?? new Date(),
+          date,
           memo: dto.memo ?? "Pembayaran Pajak",
           source: "tax_settlement",
           taxCodeId,

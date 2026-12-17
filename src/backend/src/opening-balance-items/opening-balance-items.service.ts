@@ -182,7 +182,7 @@ export class OpeningBalanceItemsService {
     const company = await tx.company.findUniqueOrThrow({ where: { id: companyId }, select: { closedThrough: true } });
     if (!company.closedThrough) return;
     const end = new Date(company.closedThrough);
-    end.setHours(23, 59, 59, 999);
+    end.setUTCHours(23, 59, 59, 999);
     if (dates.some(date => date <= end)) throw new BadRequestException("Periode akuntansi sudah ditutup");
   }
 

@@ -25,6 +25,8 @@ export const ROUTE_REQUIRED_TIER: Record<string, PlanTier> = {
   '/aset-tetap': 'business',
   '/pajak': 'business',
   '/akun': 'business',
+  '/buku-besar': 'business',
+  '/neraca-saldo': 'business',
   '/jurnal': 'business',
   '/laba-rugi': 'business',
   '/neraca': 'business',
