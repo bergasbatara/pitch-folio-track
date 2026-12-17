@@ -3,6 +3,8 @@ import { Receivable, Payable, ReceivableFormData, PayableFormData } from '../typ
 import { useAsyncStatus } from '@/shared/hooks/useAsyncStatus';
 import { withCsrf } from '@/shared/lib/csrf';
 
+type PaymentFields = { paymentDate?: string; paymentAccountCode?: string; expectedPaidAmount?: number };
+
 const API_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:3000';
 
 export function useReceivables(companyId?: string) {
@@ -52,7 +54,7 @@ export function useReceivables(companyId?: string) {
     return created;
   }, [companyId, runMutate]);
 
-  const updateReceivable = useCallback(async (id: string, data: Partial<Receivable>) => {
+  const updateReceivable = useCallback(async (id: string, data: Partial<Receivable> & PaymentFields) => {
     if (!companyId) {
       throw new Error('Missing company');
     }
@@ -92,15 +94,15 @@ export function useReceivables(companyId?: string) {
     });
   }, [companyId, receivables, runMutate]);
 
-  const recordPayment = useCallback(async (id: string, amount: number) => {
+  const recordPayment = useCallback(async (id: string, amount: number, paymentAccountCode?: string, paymentDate?: string) => {
     const receivable = receivables.find((r) => r.id === id);
     if (!receivable) return;
     const newPaidAmount = receivable.paidAmount + amount;
-    await updateReceivable(id, { paidAmount: newPaidAmount });
+    await updateReceivable(id, { paidAmount: newPaidAmount, paymentAccountCode, paymentDate, expectedPaidAmount: receivable.paidAmount });
   }, [receivables, updateReceivable]);
 
-  const getTotalReceivables = useCallback(() => receivables.reduce((sum, r) => sum + (r.amount - r.paidAmount), 0), [receivables]);
-  const getPendingReceivables = useCallback(() => receivables.filter((r) => r.status !== 'paid'), [receivables]);
+  const getTotalReceivables = useCallback(() => receivables.filter(item => item.status !== 'voided').reduce((sum, r) => sum + (r.amount - r.paidAmount), 0), [receivables]);
+  const getPendingReceivables = useCallback(() => receivables.filter((r) => r.status !== 'paid' && r.status !== 'voided'), [receivables]);
 
   return {
     receivables,
@@ -163,7 +165,7 @@ export function usePayables(companyId?: string) {
     return created;
   }, [companyId, runMutate]);
 
-  const updatePayable = useCallback(async (id: string, data: Partial<Payable>) => {
+  const updatePayable = useCallback(async (id: string, data: Partial<Payable> & PaymentFields) => {
     if (!companyId) {
       throw new Error('Missing company');
     }
@@ -203,15 +205,15 @@ export function usePayables(companyId?: string) {
     });
   }, [companyId, payables, runMutate]);
 
-  const recordPayment = useCallback(async (id: string, amount: number) => {
+  const recordPayment = useCallback(async (id: string, amount: number, paymentAccountCode?: string, paymentDate?: string) => {
     const payable = payables.find((p) => p.id === id);
     if (!payable) return;
     const newPaidAmount = payable.paidAmount + amount;
-    await updatePayable(id, { paidAmount: newPaidAmount });
+    await updatePayable(id, { paidAmount: newPaidAmount, paymentAccountCode, paymentDate, expectedPaidAmount: payable.paidAmount });
   }, [payables, updatePayable]);
 
-  const getTotalPayables = useCallback(() => payables.reduce((sum, p) => sum + (p.amount - p.paidAmount), 0), [payables]);
-  const getPendingPayables = useCallback(() => payables.filter((p) => p.status !== 'paid'), [payables]);
+  const getTotalPayables = useCallback(() => payables.filter(item => item.status !== 'voided').reduce((sum, p) => sum + (p.amount - p.paidAmount), 0), [payables]);
+  const getPendingPayables = useCallback(() => payables.filter((p) => p.status !== 'paid' && p.status !== 'voided'), [payables]);
 
   return {
     payables,

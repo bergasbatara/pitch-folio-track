@@ -56,7 +56,7 @@ export function AddProductModal({ isOpen, onClose, onSubmit, editingProduct }: A
 
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
-      <DialogContent className="sm:max-w-[500px] bg-card border-border">
+      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-[500px] bg-card border-border">
         <DialogHeader>
           <DialogTitle className="text-foreground">
             {editingProduct ? 'Edit Produk' : 'Tambah Produk Baru'}
@@ -76,7 +76,7 @@ export function AddProductModal({ isOpen, onClose, onSubmit, editingProduct }: A
             </div>
             <div className="space-y-2">
               <Label>Tipe Produk</Label>
-              <Select value={formData.type ?? 'barang'} onValueChange={(v: ProductType) => setFormData({ ...formData, type: v })}>
+              <Select disabled={!!editingProduct} value={formData.type ?? 'barang'} onValueChange={(v: ProductType) => setFormData({ ...formData, type: v, stock: v === 'jasa' ? 0 : formData.stock })}>
                 <SelectTrigger className="bg-background border-border"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   {Object.entries(PRODUCT_TYPE_LABELS).map(([k, v]) => <SelectItem key={k} value={k}>{v}</SelectItem>)}
@@ -144,6 +144,7 @@ export function AddProductModal({ isOpen, onClose, onSubmit, editingProduct }: A
             <Label htmlFor="stock">Stok Awal</Label>
             <Input
               id="stock"
+              disabled={!!editingProduct || formData.type === 'jasa'}
               type="number"
               min="0"
               value={formData.stock}
@@ -153,6 +154,17 @@ export function AddProductModal({ isOpen, onClose, onSubmit, editingProduct }: A
             />
           </div>
 
+          {!editingProduct && formData.stock > 0 && <p className="text-sm text-muted-foreground">
+            Nilai stok awal Rp{(formData.stock * (formData.buyPrice ?? 0)).toLocaleString('id-ID')} akan dijurnal ke 1201 dan 3999 hari ini. Jangan catat dua kali.
+          </p>}
+          {editingProduct && editingProduct.inventoryValue === null && editingProduct.stock > 0 && editingProduct.type !== 'jasa' && (
+            <div className="space-y-2">
+              <Label htmlFor="verified">Nilai total stok lama yang sudah tercatat di akun 1201 (Rp)</Label>
+              <Input id="verified" type="number" min="1" step="1" value={formData.verifiedValue ?? ''}
+                onChange={e => setFormData({ ...formData, verifiedValue: e.target.value ? Number(e.target.value) : undefined })} />
+              <p className="text-sm text-muted-foreground">Khusus pemilik. Rekonsiliasi jurnal terlebih dahulu. Nilai ini ditetapkan sekali tanpa membuat jurnal baru.</p>
+            </div>
+          )}
           <div className="flex justify-end gap-2 pt-4">
             <Button type="button" variant="outline" onClick={onClose}>
               Batal

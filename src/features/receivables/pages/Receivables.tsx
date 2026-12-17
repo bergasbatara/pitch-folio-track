@@ -11,14 +11,16 @@ import { Plus, Users, CreditCard, AlertCircle, Trash2, Banknote } from 'lucide-r
 import { useReceivables } from '../hooks/useReceivables';
 import { useCompanyProfile } from '@/features/onboarding';
 import { useErrorToast } from '@/shared/hooks/useErrorToast';
-import { formatDateId } from '@/shared/lib/date';
+import { formatDateId, todayInputValue } from '@/shared/lib/date';
 
 export default function Receivables() {
   const { company, error: companyError } = useCompanyProfile();
-  const { receivables, addReceivable, deleteReceivable, getTotalReceivables, getPendingReceivables, recordPayment, error: receivablesError } = useReceivables(company?.id);
+  const { receivables, addReceivable, deleteReceivable, getTotalReceivables, getPendingReceivables, recordPayment, isMutating, error: receivablesError } = useReceivables(company?.id);
   useErrorToast(companyError, 'Gagal memuat perusahaan');
   useErrorToast(receivablesError, 'Gagal memuat piutang');
   const [isOpen, setIsOpen] = useState(false);
+  const [paymentDate, setPaymentDate] = useState(todayInputValue);
+  const [accountCode, setAccountCode] = useState('1001');
   const [paymentOpen, setPaymentOpen] = useState(false);
   const [paymentAmount, setPaymentAmount] = useState('');
   const [paymentTarget, setPaymentTarget] = useState<null | { id: string; amount: number; paidAmount: number; customerName: string }>(null);
@@ -52,6 +54,8 @@ export default function Receivables() {
     setPaymentTarget(receivable);
     const remaining = Math.max(receivable.amount - receivable.paidAmount, 0);
     setPaymentAmount(remaining ? String(remaining) : '');
+    setPaymentDate(todayInputValue());
+    setAccountCode('1001');
     setPaymentOpen(true);
   };
 
@@ -59,9 +63,9 @@ export default function Receivables() {
     e.preventDefault();
     if (!paymentTarget) return;
     const remaining = Math.max(paymentTarget.amount - paymentTarget.paidAmount, 0);
-    const amount = Math.min(parseFloat(paymentAmount), remaining);
-    if (!amount || amount <= 0) return;
-    await recordPayment(paymentTarget.id, amount);
+    const amount = Number(paymentAmount);
+    if (!Number.isInteger(amount) || amount <= 0 || amount > remaining) return;
+    try { await recordPayment(paymentTarget.id, amount, accountCode, paymentDate); } catch { return; }
     setPaymentOpen(false);
     setPaymentAmount('');
     setPaymentTarget(null);
@@ -69,6 +73,7 @@ export default function Receivables() {
 
   const getStatusBadge = (status: string) => {
     switch (status) {
+      case 'voided': return <Badge variant="secondary">Dibatalkan</Badge>;
       case 'paid':
         return <Badge className="bg-emerald-500">Lunas</Badge>;
       case 'partial':
@@ -118,7 +123,7 @@ export default function Receivables() {
                     <Input type="date" value={formData.dueDate} onChange={(e) => setFormData({ ...formData, dueDate: e.target.value })} required />
                   </div>
                 </div>
-                <Button type="submit" className="w-full">Simpan</Button>
+                <Button disabled={isMutating} type="submit" className="w-full">Simpan</Button>
               </form>
             </DialogContent>
           </Dialog>
@@ -191,14 +196,14 @@ export default function Receivables() {
                         <Button
                           variant="ghost"
                           size="sm"
-                          disabled={receivable.amount <= receivable.paidAmount}
+                          disabled={receivable.status === 'voided' || receivable.amount <= receivable.paidAmount}
                           onClick={() => openPayment(receivable)}
                           className="gap-2"
                         >
                           <Banknote className="h-4 w-4" />
                           Bayar
                         </Button>
-                        <Button variant="ghost" size="icon" onClick={() => deleteReceivable(receivable.id)}>
+                        <Button disabled={!!receivable.saleId || receivable.paidAmount > 0 || receivable.status === 'voided'} variant="ghost" size="icon" onClick={() => deleteReceivable(receivable.id)}>
                           <Trash2 className="h-4 w-4 text-destructive" />
                         </Button>
                       </div>
@@ -228,9 +233,18 @@ export default function Receivables() {
               {paymentTarget ? `Pelanggan: ${paymentTarget.customerName}` : ''}
             </div>
             <div className="space-y-2">
+              <Label htmlFor="settlement-account">Akun pembayaran</Label>
+              <select id="settlement-account" value={accountCode} onChange={e => setAccountCode(e.target.value)}
+                className="h-10 w-full rounded-md border bg-background px-3 text-sm">
+                <option value="1001">1001 · Kas</option>
+                <option value="1002">1002 · Rekening Bank</option>
+              </select>
+              <Label htmlFor="paid-on">Tanggal pembayaran</Label>
+              <Input id="paid-on" type="date" required max={todayInputValue()} value={paymentDate} onChange={e => setPaymentDate(e.target.value)} />
               <Label>Jumlah Pembayaran (Rp)</Label>
               <Input
                 type="number"
+                max={paymentTarget ? paymentTarget.amount - paymentTarget.paidAmount : undefined}
                 value={paymentAmount}
                 onChange={(e) => setPaymentAmount(e.target.value)}
                 min="0"
@@ -238,7 +252,7 @@ export default function Receivables() {
                 required
               />
             </div>
-            <Button type="submit" className="w-full">Simpan</Button>
+            <Button disabled={isMutating} type="submit" className="w-full">Simpan</Button>
           </form>
         </DialogContent>
       </Dialog>

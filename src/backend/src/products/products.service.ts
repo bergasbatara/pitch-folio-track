@@ -1,4 +1,5 @@
-import { ConflictException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
+import { postInventory } from "../common/inventory";
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
 import { PrismaService } from "../prisma/prisma.service";
 import { CreateProductDto } from "./dto/create-product.dto";
 import { UpdateProductDto } from "./dto/update-product.dto";
@@ -37,17 +38,21 @@ export class ProductsService {
         throw new ConflictException("Product code already exists");
       }
     }
-    return this.prisma.product.create({
-      data: {
-        companyId,
-        code,
-        name: String(dto.name ?? "").trim(),
-        type: dto.type,
-        unit: dto.unit,
-        buyPrice: dto.buyPrice,
-        price: dto.price,
-        stock: dto.stock,
-      },
+    const stock = dto.stock ?? 0;
+    const value = stock * (dto.buyPrice ?? 0);
+    if (stock && (dto.type === "jasa" || !value)) throw new BadRequestException("Stok awal memerlukan barang dan harga beli");
+    return this.prisma.$transaction(async tx => {
+      const date = new Date();
+      const company = await tx.company.findUniqueOrThrow({ where: { id: companyId } });
+      if (stock && company.closedThrough && date.toISOString().slice(0, 10) <= company.closedThrough.toISOString().slice(0, 10)) {
+        throw new BadRequestException("Periode akuntansi ditutup");
+      }
+      const product = await tx.product.create({ data: {
+        companyId, code, name: dto.name.trim(), type: dto.type, unit: dto.unit, buyPrice: dto.buyPrice,
+        price: dto.price, stock, inventoryValue: value, inventoryAsOf: stock ? date : null,
+      } });
+      await postInventory(tx, companyId, product.id, date, value, "opening_product", "Stok awal " + product.name);
+      return product;
     });
   }
 
@@ -59,6 +64,14 @@ export class ProductsService {
     if (!existing) {
       throw new NotFoundException("Product not found");
     }
+    if ((dto.stock != null && dto.stock !== existing.stock) || (dto.type && dto.type !== existing.type)) {
+      throw new BadRequestException("Stok dan tipe tidak dapat diubah melalui edit produk");
+    }
+    if (dto.verifiedValue != null) {
+      const member = await this.prisma.companyMember.findUnique({ where: { userId_companyId: { userId, companyId } } });
+      if (member?.role !== "owner") throw new ForbiddenException("Hanya pemilik dapat memverifikasi persediaan");
+      if (existing.inventoryValue != null || !existing.stock || existing.type === "jasa") throw new BadRequestException("Nilai persediaan sudah ditetapkan");
+    }
     if (dto.code) {
       const conflict = await this.prisma.product.findFirst({
         where: { companyId, code: dto.code, id: { not: productId } },
@@ -68,7 +81,7 @@ export class ProductsService {
       }
     }
     return this.prisma.product.update({
-      where: { id: productId },
+      where: { id: productId, companyId, ...(dto.verifiedValue != null ? { inventoryValue: null, stock: existing.stock } : {}) },
       data: {
         code: dto.code,
         name: dto.name !== undefined ? String(dto.name).trim() : undefined,
@@ -76,7 +89,7 @@ export class ProductsService {
         unit: dto.unit,
         buyPrice: dto.buyPrice,
         price: dto.price,
-        stock: dto.stock,
+        ...(dto.verifiedValue != null ? { inventoryValue: dto.verifiedValue, inventoryAsOf: new Date() } : {}),
       },
     });
   }
@@ -89,7 +102,8 @@ export class ProductsService {
     if (!existing) {
       throw new NotFoundException("Product not found");
     }
-    await this.prisma.product.delete({ where: { id: productId } });
+    if (existing.stock) throw new BadRequestException("Produk masih memiliki stok");
+    await this.prisma.product.delete({ where: { id: productId, companyId, stock: 0, purchases: { none: {} }, sales: { none: {} } } });
     return { success: true };
   }
 

@@ -1,4 +1,5 @@
-import { moveStock, nextDocumentNumber, paymentDeadline, resolveContact } from "../common/trade-document";
+import { changeInventory, postInventory } from "../common/inventory";
+import { nextDocumentNumber, paymentDeadline, resolveContact } from "../common/trade-document";
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
 import { PrismaService } from "../prisma/prisma.service";
 import { CreateSaleDto } from "./dto/create-sale.dto";
@@ -15,7 +16,7 @@ export class SalesService {
     const sales = await this.prisma.sale.findMany({
       where: { companyId },
       include: {
-        product: { select: { name: true } },
+        product: { select: { type: true, name: true } },
         taxCode: { select: { name: true } },
       },
       orderBy: { soldAt: "desc" },
@@ -32,7 +33,7 @@ export class SalesService {
     const sale = await this.prisma.sale.findFirst({
       where: { id: saleId, companyId },
       include: {
-        product: { select: { name: true } },
+        product: { select: { type: true, name: true } },
         taxCode: { select: { name: true } },
       },
     });
@@ -70,6 +71,7 @@ export class SalesService {
       const contact = await resolveContact(tx, companyId, "customer", dto.customerId, settlementType !== "cash");
       const dueDate = paymentDeadline(settlementType, effectiveDate, dto.dueDate);
       const documentNumber = await nextDocumentNumber(tx, companyId, "INV", effectiveDate);
+      const costOfGoods = await changeInventory(tx, companyId, product.id, effectiveDate, -dto.quantity);
       const sale = await tx.sale.create({
         data: {
           companyId,
@@ -77,7 +79,7 @@ export class SalesService {
           taxCodeId: taxCode?.id,
           status: "posted",
           settlementType,
-          documentNumber, dueDate,
+          documentNumber, dueDate, costOfGoods,
           customerId: contact?.id,
           customerName: contact?.name,
           quantity: dto.quantity,
@@ -89,12 +91,13 @@ export class SalesService {
           soldAt: effectiveDate,
         },
         include: {
-          product: { select: { name: true } },
+          product: { select: { type: true, name: true } },
           taxCode: { select: { name: true } },
         },
       });
-      await moveStock(tx, companyId, product, -dto.quantity);
+
       await this.syncSaleSettlement(tx, companyId, sale, product.name);
+      if (costOfGoods) await postInventory(tx, companyId, sale.id, effectiveDate, costOfGoods, "sale_cost", "HPP " + documentNumber);
       return { ...sale, productName: product.name, taxCodeName: sale.taxCode?.name ?? null };
     });
   }
@@ -134,29 +137,9 @@ export class SalesService {
       const contact = await resolveContact(tx, companyId, "customer", contactId, settlementType !== "cash");
       const dueDate = paymentDeadline(settlementType, dto.soldAt ?? sale.soldAt, dto.dueDate ?? sale.dueDate);
 
-      if (targetProductId !== sale.productId) {
-        const oldProduct = await tx.product.findFirst({
-          where: { id: sale.productId, companyId },
-        });
-        const newProduct = await tx.product.findFirst({
-          where: { id: targetProductId, companyId },
-        });
-        if (!oldProduct || !newProduct) {
-          throw new NotFoundException("Product not found");
-        }
-        await moveStock(tx, companyId, oldProduct, sale.quantity);
-        await moveStock(tx, companyId, newProduct, -quantity);
-      } else if (quantity !== sale.quantity) {
-        const product = await tx.product.findFirst({
-          where: { id: sale.productId, companyId },
-        });
-        if (!product) {
-          throw new NotFoundException("Product not found");
-        }
-        const delta = quantity - sale.quantity;
-        await moveStock(tx, companyId, product, -delta);
+      if (targetProductId !== sale.productId && !await tx.product.findFirst({ where: { companyId, id: targetProductId } })) {
+        throw new NotFoundException("Product not found");
       }
-
       const updated = await tx.sale.update({
         where: { id: sale.id },
         data: {
@@ -175,12 +158,12 @@ export class SalesService {
           soldAt: dto.soldAt ?? sale.soldAt,
         },
         include: {
-          product: { select: { name: true } },
+          product: { select: { type: true, name: true } },
           taxCode: { select: { name: true } },
         },
       });
 
-      await this.syncSaleSettlement(tx, companyId, updated, updated.product.name);
+
 
       return {
         ...updated,
@@ -201,12 +184,6 @@ export class SalesService {
       }
       this.assertTransactionMutable(sale.status, "Sale");
       await this.assertPeriodOpen(tx, companyId, sale.soldAt);
-      const product = await tx.product.findFirst({
-        where: { id: sale.productId, companyId },
-      });
-      if (product) {
-        await moveStock(tx, companyId, product, sale.quantity);
-      }
       const receivable = await tx.receivable.findFirst({
         where: { companyId, saleId: sale.id },
       });
@@ -243,7 +220,7 @@ export class SalesService {
       const sale = await tx.sale.findFirst({
         where: { id: saleId, companyId },
         include: {
-          product: { select: { name: true } },
+          product: { select: { type: true, name: true } },
           taxCode: { select: { name: true } },
         },
       });
@@ -256,6 +233,7 @@ export class SalesService {
       if (sale.status !== "posted") {
         throw new BadRequestException("Only posted sales can create return or cancellation entries");
       }
+      await tx.$queryRaw`SELECT id FROM "Sale" WHERE id = ${sale.id} AND "companyId" = ${companyId} FOR UPDATE`;
       await this.assertNoExistingSaleCorrection(tx, companyId, sale.id);
 
       const correctionDate = new Date();
@@ -268,11 +246,10 @@ export class SalesService {
         throw new BadRequestException("Cannot create a return/cancellation for a receivable sale with recorded payments");
       }
 
-      const product = await tx.product.findFirst({
-        where: { id: sale.productId, companyId },
-      });
-      if (product) {
-        await moveStock(tx, companyId, product, sale.quantity);
+      if (sale.costOfGoods != null) {
+        await changeInventory(tx, companyId, sale.productId, correctionDate, sale.quantity, sale.costOfGoods);
+      } else if (sale.product.type !== "jasa") {
+        throw new BadRequestException("Verifikasi HPP transaksi lama sebelum retur");
       }
 
       const correction = await tx.sale.create({
@@ -282,6 +259,7 @@ export class SalesService {
           taxCodeId: sale.taxCodeId,
           status: "posted",
           transactionType,
+          costOfGoods: sale.costOfGoods,
           originSaleId: sale.id,
           settlementType: sale.settlementType,
           quantity: sale.quantity,
@@ -296,7 +274,7 @@ export class SalesService {
           customerName: sale.customerName,
         },
         include: {
-          product: { select: { name: true } },
+          product: { select: { type: true, name: true } },
           taxCode: { select: { name: true } },
         },
       });
@@ -305,6 +283,10 @@ export class SalesService {
         ? `Retur Penjualan ${sale.documentNumber ?? "lama"}`
         : `Pembatalan Penjualan ${sale.documentNumber ?? "lama"}`;
 
+      if (sale.costOfGoods) {
+        await this.createReversalEntries(tx, companyId, { source: "sale_cost", sourceId: sale.id },
+          "HPP " + memoPrefix, "sale_cost_reversal", correction.id, correctionDate);
+      }
       if (sale.settlementType === "cash") {
         await this.createReversalEntries(
           tx,
@@ -329,7 +311,7 @@ export class SalesService {
           correctionDate,
         );
         await tx.receivable.update({
-          where: { id: receivable.id },
+          where: { id: receivable.id, paidAmount: 0 },
           data: { status: "voided" },
         });
       }

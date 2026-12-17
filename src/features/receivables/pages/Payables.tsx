@@ -11,14 +11,16 @@ import { Plus, Building, CreditCard, AlertCircle, Trash2, Banknote } from 'lucid
 import { usePayables } from '../hooks/useReceivables';
 import { useCompanyProfile } from '@/features/onboarding';
 import { useErrorToast } from '@/shared/hooks/useErrorToast';
-import { formatDateId } from '@/shared/lib/date';
+import { formatDateId, todayInputValue } from '@/shared/lib/date';
 
 export default function Payables() {
   const { company, error: companyError } = useCompanyProfile();
-  const { payables, addPayable, deletePayable, getTotalPayables, getPendingPayables, recordPayment, error: payablesError } = usePayables(company?.id);
+  const { payables, addPayable, deletePayable, getTotalPayables, getPendingPayables, recordPayment, isMutating, error: payablesError } = usePayables(company?.id);
   useErrorToast(companyError, 'Gagal memuat perusahaan');
   useErrorToast(payablesError, 'Gagal memuat hutang');
   const [isOpen, setIsOpen] = useState(false);
+  const [paymentDate, setPaymentDate] = useState(todayInputValue);
+  const [accountCode, setAccountCode] = useState('1001');
   const [paymentOpen, setPaymentOpen] = useState(false);
   const [paymentAmount, setPaymentAmount] = useState('');
   const [paymentTarget, setPaymentTarget] = useState<null | { id: string; amount: number; paidAmount: number; supplierName: string }>(null);
@@ -52,6 +54,8 @@ export default function Payables() {
     setPaymentTarget(payable);
     const remaining = Math.max(payable.amount - payable.paidAmount, 0);
     setPaymentAmount(remaining ? String(remaining) : '');
+    setPaymentDate(todayInputValue());
+    setAccountCode('1001');
     setPaymentOpen(true);
   };
 
@@ -59,9 +63,9 @@ export default function Payables() {
     e.preventDefault();
     if (!paymentTarget) return;
     const remaining = Math.max(paymentTarget.amount - paymentTarget.paidAmount, 0);
-    const amount = Math.min(parseFloat(paymentAmount), remaining);
-    if (!amount || amount <= 0) return;
-    await recordPayment(paymentTarget.id, amount);
+    const amount = Number(paymentAmount);
+    if (!Number.isInteger(amount) || amount <= 0 || amount > remaining) return;
+    try { await recordPayment(paymentTarget.id, amount, accountCode, paymentDate); } catch { return; }
     setPaymentOpen(false);
     setPaymentAmount('');
     setPaymentTarget(null);
@@ -69,6 +73,7 @@ export default function Payables() {
 
   const getStatusBadge = (status: string) => {
     switch (status) {
+      case 'voided': return <Badge variant="secondary">Dibatalkan</Badge>;
       case 'paid':
         return <Badge className="bg-emerald-500">Lunas</Badge>;
       case 'partial':
@@ -118,7 +123,7 @@ export default function Payables() {
                     <Input type="date" value={formData.dueDate} onChange={(e) => setFormData({ ...formData, dueDate: e.target.value })} required />
                   </div>
                 </div>
-                <Button type="submit" className="w-full">Simpan</Button>
+                <Button disabled={isMutating} type="submit" className="w-full">Simpan</Button>
               </form>
             </DialogContent>
           </Dialog>
@@ -191,14 +196,14 @@ export default function Payables() {
                         <Button
                           variant="ghost"
                           size="sm"
-                          disabled={payable.amount <= payable.paidAmount}
+                          disabled={payable.status === 'voided' || payable.amount <= payable.paidAmount}
                           onClick={() => openPayment(payable)}
                           className="gap-2"
                         >
                           <Banknote className="h-4 w-4" />
                           Bayar
                         </Button>
-                        <Button variant="ghost" size="icon" onClick={() => deletePayable(payable.id)}>
+                        <Button disabled={!!payable.purchaseId || payable.paidAmount > 0 || payable.status === 'voided'} variant="ghost" size="icon" onClick={() => deletePayable(payable.id)}>
                           <Trash2 className="h-4 w-4 text-destructive" />
                         </Button>
                       </div>
@@ -228,9 +233,18 @@ export default function Payables() {
               {paymentTarget ? `Supplier: ${paymentTarget.supplierName}` : ''}
             </div>
             <div className="space-y-2">
+              <Label htmlFor="settlement-account">Akun pembayaran</Label>
+              <select id="settlement-account" value={accountCode} onChange={e => setAccountCode(e.target.value)}
+                className="h-10 w-full rounded-md border bg-background px-3 text-sm">
+                <option value="1001">1001 · Kas</option>
+                <option value="1002">1002 · Rekening Bank</option>
+              </select>
+              <Label htmlFor="paid-on">Tanggal pembayaran</Label>
+              <Input id="paid-on" type="date" required max={todayInputValue()} value={paymentDate} onChange={e => setPaymentDate(e.target.value)} />
               <Label>Jumlah Pembayaran (Rp)</Label>
               <Input
                 type="number"
+                max={paymentTarget ? paymentTarget.amount - paymentTarget.paidAmount : undefined}
                 value={paymentAmount}
                 onChange={(e) => setPaymentAmount(e.target.value)}
                 min="0"
@@ -238,7 +252,7 @@ export default function Payables() {
                 required
               />
             </div>
-            <Button type="submit" className="w-full">Simpan</Button>
+            <Button disabled={isMutating} type="submit" className="w-full">Simpan</Button>
           </form>
         </DialogContent>
       </Dialog>

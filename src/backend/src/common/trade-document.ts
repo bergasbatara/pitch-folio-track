@@ -33,14 +33,3 @@ export function paymentDeadline(method: string, date: Date, due?: string | Date 
   }
   return result;
 }
-
-// A single conditional write prevents simultaneous orders from overselling.
-export async function moveStock(tx: Prisma.TransactionClient, companyId: string,
-  product: { id: string; type: string }, delta: number) {
-  if (product.type === "jasa" || !delta) return;
-  const result = await tx.product.updateMany({
-    where: { companyId, id: product.id, ...(delta < 0 ? { stock: { gte: -delta } } : {}) },
-    data: { stock: { increment: delta } },
-  });
-  if (result.count !== 1) throw new BadRequestException("Stok tidak mencukupi");
-}

@@ -1,4 +1,5 @@
-import { moveStock, nextDocumentNumber, paymentDeadline, resolveContact } from "../common/trade-document";
+import { changeInventory } from "../common/inventory";
+import { nextDocumentNumber, paymentDeadline, resolveContact } from "../common/trade-document";
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
 import { PrismaService } from "../prisma/prisma.service";
 import { CreatePurchaseDto } from "./dto/create-purchase.dto";
@@ -18,7 +19,7 @@ export class PurchasesService {
       where: { companyId },
       include: {
         category: { select: { name: true } },
-        product: { select: { name: true, code: true } },
+        product: { select: { type: true, name: true, code: true } },
         taxCode: { select: { name: true } },
       },
       orderBy: { date: "desc" },
@@ -38,7 +39,7 @@ export class PurchasesService {
       where: { id: purchaseId, companyId },
       include: {
         category: { select: { name: true } },
-        product: { select: { name: true, code: true } },
+        product: { select: { type: true, name: true, code: true } },
         taxCode: { select: { name: true } },
       },
     });
@@ -90,6 +91,7 @@ export class PurchasesService {
       const taxRate = taxCode?.rate ?? 0;
       const taxAmount = this.calculateTaxAmount(subtotalCost, taxRate);
 
+      const inventoryCost = product ? await changeInventory(tx, companyId, product.id, effectiveDate, dto.quantity, subtotalCost) : null;
       const purchase = await tx.purchase.create({
         data: {
           companyId,
@@ -98,7 +100,7 @@ export class PurchasesService {
           taxCodeId: taxCode?.id,
           status: "posted",
           settlementType,
-          documentNumber, dueDate,
+          documentNumber, dueDate, inventoryCost,
           supplierId: contact?.id,
           supplier: contact?.name,
           itemName: product?.name ?? dto.itemName.trim(),
@@ -113,14 +115,10 @@ export class PurchasesService {
         },
         include: {
           category: { select: { name: true } },
-          product: { select: { name: true, code: true } },
+          product: { select: { type: true, name: true, code: true } },
           taxCode: { select: { name: true } },
         },
       });
-
-      if (product) {
-        await moveStock(tx, companyId, product, dto.quantity);
-      }
 
       await this.syncPurchaseSettlement(tx, companyId, purchase);
 
@@ -181,39 +179,6 @@ export class PurchasesService {
       const contact = await resolveContact(tx, companyId, "supplier", contactId, settlementType !== "cash");
       const dueDate = paymentDeadline(settlementType, dto.date ?? purchase.date, dto.dueDate ?? purchase.dueDate);
 
-      if (nextProductId !== purchase.productId) {
-        if (purchase.productId) {
-          const oldProduct = await tx.product.findFirst({
-            where: { id: purchase.productId, companyId },
-          });
-          if (!oldProduct) {
-            throw new NotFoundException("Product not found");
-          }
-          await moveStock(tx, companyId, oldProduct, -purchase.quantity);
-        }
-
-        if (nextProductId) {
-          const newProduct = await tx.product.findFirst({
-            where: { id: nextProductId, companyId },
-          });
-          if (!newProduct) {
-            throw new NotFoundException("Product not found");
-          }
-          await moveStock(tx, companyId, newProduct, nextQuantity);
-        }
-      } else if (nextProductId) {
-        if (nextQuantity !== purchase.quantity) {
-          const product = await tx.product.findFirst({
-            where: { id: nextProductId, companyId },
-          });
-          if (!product) {
-            throw new NotFoundException("Product not found");
-          }
-          const delta = nextQuantity - purchase.quantity;
-          await moveStock(tx, companyId, product, delta);
-        }
-      }
-
       await tx.purchase.update({
         where: { id: purchase.id },
         data: {
@@ -240,7 +205,7 @@ export class PurchasesService {
         where: { id: purchase.id, companyId },
         include: {
           category: { select: { name: true } },
-          product: { select: { name: true, code: true } },
+          product: { select: { type: true, name: true, code: true } },
           taxCode: { select: { name: true } },
         },
       });
@@ -249,7 +214,7 @@ export class PurchasesService {
         throw new NotFoundException("Purchase not found");
       }
 
-      await this.syncPurchaseSettlement(tx, companyId, refreshed);
+
 
       return {
         ...refreshed,
@@ -272,16 +237,6 @@ export class PurchasesService {
       }
       this.assertTransactionMutable(purchase.status, "Purchase");
       await this.assertPeriodOpen(tx, companyId, purchase.date);
-
-      if (purchase.productId) {
-        const product = await tx.product.findFirst({
-          where: { id: purchase.productId, companyId },
-        });
-        if (!product) {
-          throw new NotFoundException("Product not found");
-        }
-        await moveStock(tx, companyId, product, -purchase.quantity);
-      }
 
       const payable = await tx.payable.findFirst({
         where: { companyId, purchaseId: purchase.id },
@@ -320,7 +275,7 @@ export class PurchasesService {
         where: { id: purchaseId, companyId },
         include: {
           category: { select: { name: true } },
-          product: { select: { name: true, code: true } },
+          product: { select: { type: true, name: true, code: true } },
           taxCode: { select: { name: true } },
         },
       });
@@ -333,6 +288,7 @@ export class PurchasesService {
       if (purchase.status !== "posted") {
         throw new BadRequestException("Only posted purchases can create return or cancellation entries");
       }
+      await tx.$queryRaw`SELECT id FROM "Purchase" WHERE id = ${purchase.id} AND "companyId" = ${companyId} FOR UPDATE`;
       await this.assertNoExistingPurchaseCorrection(tx, companyId, purchase.id);
 
       const correctionDate = new Date();
@@ -346,13 +302,10 @@ export class PurchasesService {
       }
 
       if (purchase.productId) {
-        const product = await tx.product.findFirst({
-          where: { id: purchase.productId, companyId },
-        });
-        if (!product) {
-          throw new NotFoundException("Product not found");
+        if (purchase.inventoryCost == null && purchase.product?.type !== "jasa") {
+          throw new BadRequestException("Verifikasi biaya pembelian lama sebelum retur");
         }
-        await moveStock(tx, companyId, product, -purchase.quantity);
+        await changeInventory(tx, companyId, purchase.productId, correctionDate, -purchase.quantity, -(purchase.inventoryCost ?? 0));
       }
 
       const correction = await tx.purchase.create({
@@ -363,6 +316,7 @@ export class PurchasesService {
           taxCodeId: purchase.taxCodeId,
           status: "posted",
           transactionType,
+          inventoryCost: purchase.inventoryCost,
           originPurchaseId: purchase.id,
           settlementType: purchase.settlementType,
           itemName: purchase.itemName,
@@ -380,7 +334,7 @@ export class PurchasesService {
         },
         include: {
           category: { select: { name: true } },
-          product: { select: { name: true, code: true } },
+          product: { select: { type: true, name: true, code: true } },
           taxCode: { select: { name: true } },
         },
       });
@@ -413,7 +367,7 @@ export class PurchasesService {
           correctionDate,
         );
         await tx.payable.update({
-          where: { id: payable.id },
+          where: { id: payable.id, paidAmount: 0 },
           data: { status: "voided" },
         });
       }
@@ -560,10 +514,11 @@ export class PurchasesService {
     totalCost: number,
     date: Date,
     documentNumber: string | null,
+    inventoryCost: number | null,
   ) {
     await this.ensureDefaultAccounts(tx, companyId);
     const cashId = await this.getAccountIdByCode(tx, companyId, DEFAULT_ACCOUNT_CODES.cash);
-    const expenseId = await this.getAccountIdByCode(tx, companyId, DEFAULT_ACCOUNT_CODES.purchases);
+    const expenseId = await this.getAccountIdByCode(tx, companyId, inventoryCost != null ? DEFAULT_ACCOUNT_CODES.inventory : DEFAULT_ACCOUNT_CODES.purchases);
     const taxInputId = await this.getAccountIdByCode(tx, companyId, DEFAULT_ACCOUNT_CODES.taxInput);
 
     const existing = await tx.journalEntry.findFirst({
@@ -597,6 +552,7 @@ export class PurchasesService {
     tx: Prisma.TransactionClient,
     companyId: string,
     purchase: {
+      inventoryCost: number | null;
       documentNumber: string | null; dueDate: Date | null;
       id: string;
       itemName: string;
@@ -628,6 +584,7 @@ export class PurchasesService {
         purchase.totalCost,
         purchase.date,
         purchase.documentNumber,
+        purchase.inventoryCost,
       );
       return;
     }
@@ -659,6 +616,7 @@ export class PurchasesService {
     tx: Prisma.TransactionClient,
     companyId: string,
     purchase: {
+      inventoryCost: number | null;
       documentNumber: string | null; dueDate: Date | null;
       id: string;
       itemName: string;
@@ -674,7 +632,7 @@ export class PurchasesService {
     },
   ) {
     await this.ensureDefaultAccounts(tx, companyId);
-    const expenseId = await this.getAccountIdByCode(tx, companyId, DEFAULT_ACCOUNT_CODES.purchases);
+    const expenseId = await this.getAccountIdByCode(tx, companyId, purchase.inventoryCost != null ? DEFAULT_ACCOUNT_CODES.inventory : DEFAULT_ACCOUNT_CODES.purchases);
     const taxInputId = await this.getAccountIdByCode(tx, companyId, DEFAULT_ACCOUNT_CODES.taxInput);
     const payableAccountId = await this.getAccountIdByCode(tx, companyId, DEFAULT_ACCOUNT_CODES.payable);
     const cashId = await this.getAccountIdByCode(tx, companyId, DEFAULT_ACCOUNT_CODES.cash);

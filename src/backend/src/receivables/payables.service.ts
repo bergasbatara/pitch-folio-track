@@ -1,3 +1,4 @@
+import { settle } from "./settlement";
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
 import { PrismaService } from "../prisma/prisma.service";
 import { CreatePayableDto } from "./dto/create-payable.dto";
@@ -30,7 +31,8 @@ export class PayablesService {
 
   async createPayable(userId: string, companyId: string, dto: CreatePayableDto) {
     await this.assertMember(userId, companyId);
-    await this.assertPeriodOpen(companyId, dto.dueDate);
+    const postedAt = new Date();
+    await this.assertPeriodOpen(companyId, postedAt);
     const paidAmount = dto.paidAmount ?? 0;
     if (paidAmount > dto.amount) {
       throw new BadRequestException("Paid amount cannot exceed amount");
@@ -48,8 +50,8 @@ export class PayablesService {
           status,
         },
       });
-      await this.upsertPayableJournal(tx, companyId, payable.id, payable.amount, payable.dueDate);
-      await this.upsertPayablePaymentJournal(tx, companyId, payable.id, payable.paidAmount, payable.dueDate);
+      await this.upsertPayableJournal(tx, companyId, payable.id, payable.amount, postedAt);
+      await this.upsertPayablePaymentJournal(tx, companyId, payable.id, payable.paidAmount, postedAt);
       return payable;
     });
   }
@@ -62,11 +64,26 @@ export class PayablesService {
     if (!existing) {
       throw new NotFoundException("Payable not found");
     }
-    await this.assertPeriodOpen(companyId, existing.dueDate);
+    const paying = dto.paidAmount != null && dto.paidAmount !== existing.paidAmount;
+    if (existing.status === "voided") throw new BadRequestException("Tagihan dibatalkan");
+    if (paying) {
+      if (dto.amount != null || dto.dueDate || dto.description != null || dto.supplierName != null) {
+        throw new BadRequestException("Catat pembayaran secara terpisah");
+      }
+      const date = dto.paymentDate ?? new Date();
+      if (date.toISOString().slice(0, 10) > new Date().toISOString().slice(0, 10)) throw new BadRequestException("Tanggal pembayaran belum tiba");
+      await this.assertPeriodOpen(companyId, date);
+      return this.prisma.$transaction(async tx => {
+        await this.ensureDefaultAccounts(tx, companyId);
+        return settle(tx, "payable", existing, dto.paidAmount!, date, dto.paymentAccountCode, dto.expectedPaidAmount);
+      });
+    }
+    if (existing.purchaseId || existing.paidAmount || dto.expectedPaidAmount != null) throw new BadRequestException("Ubah melalui transaksi asal");
+    await this.assertPeriodOpen(companyId, existing.createdAt);
     const amount = dto.amount ?? existing.amount;
     const paidAmount = dto.paidAmount ?? existing.paidAmount;
     const dueDate = dto.dueDate ?? existing.dueDate;
-    await this.assertPeriodOpen(companyId, dueDate);
+
 
     if (paidAmount > amount) {
       throw new BadRequestException("Paid amount cannot exceed amount");
@@ -76,7 +93,7 @@ export class PayablesService {
 
     return this.prisma.$transaction(async (tx) => {
       const updated = await tx.payable.update({
-        where: { id: payableId },
+        where: { id: payableId, companyId, paidAmount: 0 },
         data: {
           supplierName: dto.supplierName !== undefined ? String(dto.supplierName).trim() : undefined,
           description: dto.description !== undefined ? String(dto.description).trim() : undefined,
@@ -86,8 +103,8 @@ export class PayablesService {
           status,
         },
       });
-      await this.upsertPayableJournal(tx, companyId, updated.id, updated.amount, updated.dueDate);
-      await this.upsertPayablePaymentJournal(tx, companyId, updated.id, updated.paidAmount, updated.dueDate);
+      await this.upsertPayableJournal(tx, companyId, updated.id, updated.amount, existing.createdAt);
+
       return updated;
     });
   }
@@ -100,12 +117,13 @@ export class PayablesService {
     if (!existing) {
       throw new NotFoundException("Payable not found");
     }
-    await this.assertPeriodOpen(companyId, existing.dueDate);
+    if (existing.purchaseId || existing.paidAmount || existing.status === "voided") throw new BadRequestException("Tagihan ini tidak dapat dihapus");
+    await this.assertPeriodOpen(companyId, existing.createdAt);
     return this.prisma.$transaction(async (tx) => {
       await tx.journalEntry.deleteMany({
         where: { companyId, sourceId: payableId, source: { in: ["payable", "payable_payment"] } },
       });
-      await tx.payable.delete({ where: { id: payableId } });
+      await tx.payable.delete({ where: { id: payableId, companyId, paidAmount: 0 } });
       return { success: true };
     });
   }

@@ -2,6 +2,20 @@ import { Transform } from "class-transformer";
 import { IsDate, IsInt, IsOptional, IsString, Min } from "class-validator";
 
 export class UpdatePayableDto {
+  @IsOptional()
+  @IsString()
+  paymentAccountCode?: string;
+
+  @IsOptional()
+  @Transform(({ value }) => new Date(value))
+  @IsDate()
+  paymentDate?: Date;
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  expectedPaidAmount?: number;
+
   @Transform(({ value }) => (value === undefined || value === null ? undefined : String(value).trim()))
   @IsOptional()
   @IsString()

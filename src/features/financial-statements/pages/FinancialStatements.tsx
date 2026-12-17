@@ -49,8 +49,8 @@ const lower = (value: string) => value.toLowerCase();
 const hasKeyword = (value: string, keywords: string[]) =>
   keywords.some((keyword) => lower(value).includes(keyword));
 
-const isCogsAccount = (name: string) =>
-  hasKeyword(name, ['hpp', 'harga pokok', 'pembelian']);
+const isCogsAccount = (account: { code: string; name: string }) =>
+  account.code === '5002' || hasKeyword(account.name, ['hpp', 'harga pokok']);
 
 const isTaxExpenseAccount = (name: string) =>
   hasKeyword(name, ['pajak']);
@@ -138,8 +138,8 @@ export default function FinancialStatements() {
     .filter((acc) => acc.type === 'expense' && acc.net !== 0)
     .sort((a, b) => b.net - a.net) ?? [];
 
-  const cogsAccounts = expenseAccounts.filter((acc) => isCogsAccount(acc.name));
-  const prevCogsAccounts = prevExpenseAccounts.filter((acc) => isCogsAccount(acc.name));
+  const cogsAccounts = expenseAccounts.filter((acc) => isCogsAccount(acc));
+  const prevCogsAccounts = prevExpenseAccounts.filter((acc) => isCogsAccount(acc));
   const taxExpenseAccounts = expenseAccounts.filter((acc) => isTaxExpenseAccount(acc.name));
   const prevTaxExpenseAccounts = prevExpenseAccounts.filter((acc) => isTaxExpenseAccount(acc.name));
   const otherExpenseAccounts = expenseAccounts.filter((acc) => isOtherExpenseAccount(acc.name));
@@ -150,10 +150,10 @@ export default function FinancialStatements() {
     .sort((a, b) => b.net - a.net) ?? [];
   const prevOtherRevenueAccounts = prevRevenueAccounts.filter((acc) => isOtherRevenueAccount(acc.name));
   const operatingExpenseAccounts = expenseAccounts.filter(
-    (acc) => !isCogsAccount(acc.name) && !isTaxExpenseAccount(acc.name) && !isOtherExpenseAccount(acc.name),
+    (acc) => !isCogsAccount(acc) && !isTaxExpenseAccount(acc.name) && !isOtherExpenseAccount(acc.name),
   );
   const prevOperatingExpenseAccounts = prevExpenseAccounts.filter(
-    (acc) => !isCogsAccount(acc.name) && !isTaxExpenseAccount(acc.name) && !isOtherExpenseAccount(acc.name),
+    (acc) => !isCogsAccount(acc) && !isTaxExpenseAccount(acc.name) && !isOtherExpenseAccount(acc.name),
   );
 
   const totalPendapatan = report?.totals.revenue ?? 0;

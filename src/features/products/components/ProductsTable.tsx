@@ -61,7 +61,11 @@ export function ProductsTable({ products, onEdit, onDelete }: ProductsTableProps
                 <TableCell className="text-right">
                   Rp{product.price.toLocaleString('id-ID')}
                 </TableCell>
-                <TableCell className="text-right">{product.stock}</TableCell>
+                <TableCell className="text-right">{product.type === 'jasa' ? '—' : product.stock}
+                  {product.type !== 'jasa' && <div className="text-xs text-muted-foreground">
+                    {product.stock && product.inventoryValue == null ? 'Perlu verifikasi nilai' : 'Nilai Rp' + Number(product.inventoryValue ?? 0).toLocaleString('id-ID')}
+                  </div>}
+                </TableCell>
                 <TableCell>
                   <Badge variant={status.variant}>{status.label}</Badge>
                 </TableCell>

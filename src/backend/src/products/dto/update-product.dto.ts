@@ -2,6 +2,11 @@ import { Transform } from "class-transformer";
 import { IsInt, IsOptional, IsString, Min } from "class-validator";
 
 export class UpdateProductDto {
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  verifiedValue?: number;
+
   @Transform(({ value }) => {
     if (value === undefined || value === null) return undefined;
     const trimmed = String(value).trim();

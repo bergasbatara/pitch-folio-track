@@ -1,3 +1,4 @@
+import { settle } from "./settlement";
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
 import { PrismaService } from "../prisma/prisma.service";
 import { CreateReceivableDto } from "./dto/create-receivable.dto";
@@ -30,7 +31,8 @@ export class ReceivablesService {
 
   async createReceivable(userId: string, companyId: string, dto: CreateReceivableDto) {
     await this.assertMember(userId, companyId);
-    await this.assertPeriodOpen(companyId, dto.dueDate);
+    const postedAt = new Date();
+    await this.assertPeriodOpen(companyId, postedAt);
     const paidAmount = dto.paidAmount ?? 0;
     if (paidAmount > dto.amount) {
       throw new BadRequestException("Paid amount cannot exceed amount");
@@ -48,8 +50,8 @@ export class ReceivablesService {
           status,
         },
       });
-      await this.upsertReceivableJournal(tx, companyId, receivable.id, receivable.amount, receivable.dueDate);
-      await this.upsertReceivablePaymentJournal(tx, companyId, receivable.id, receivable.paidAmount, receivable.dueDate);
+      await this.upsertReceivableJournal(tx, companyId, receivable.id, receivable.amount, postedAt);
+      await this.upsertReceivablePaymentJournal(tx, companyId, receivable.id, receivable.paidAmount, postedAt);
       return receivable;
     });
   }
@@ -62,11 +64,26 @@ export class ReceivablesService {
     if (!existing) {
       throw new NotFoundException("Receivable not found");
     }
-    await this.assertPeriodOpen(companyId, existing.dueDate);
+    const paying = dto.paidAmount != null && dto.paidAmount !== existing.paidAmount;
+    if (existing.status === "voided") throw new BadRequestException("Tagihan dibatalkan");
+    if (paying) {
+      if (dto.amount != null || dto.dueDate || dto.description != null || dto.customerName != null) {
+        throw new BadRequestException("Catat pembayaran secara terpisah");
+      }
+      const date = dto.paymentDate ?? new Date();
+      if (date.toISOString().slice(0, 10) > new Date().toISOString().slice(0, 10)) throw new BadRequestException("Tanggal pembayaran belum tiba");
+      await this.assertPeriodOpen(companyId, date);
+      return this.prisma.$transaction(async tx => {
+        await this.ensureDefaultAccounts(tx, companyId);
+        return settle(tx, "receivable", existing, dto.paidAmount!, date, dto.paymentAccountCode, dto.expectedPaidAmount);
+      });
+    }
+    if (existing.saleId || existing.paidAmount || dto.expectedPaidAmount != null) throw new BadRequestException("Ubah melalui transaksi asal");
+    await this.assertPeriodOpen(companyId, existing.createdAt);
     const amount = dto.amount ?? existing.amount;
     const paidAmount = dto.paidAmount ?? existing.paidAmount;
     const dueDate = dto.dueDate ?? existing.dueDate;
-    await this.assertPeriodOpen(companyId, dueDate);
+
 
     if (paidAmount > amount) {
       throw new BadRequestException("Paid amount cannot exceed amount");
@@ -76,7 +93,7 @@ export class ReceivablesService {
 
     return this.prisma.$transaction(async (tx) => {
       const updated = await tx.receivable.update({
-        where: { id: receivableId },
+        where: { id: receivableId, companyId, paidAmount: 0 },
         data: {
           customerName: dto.customerName !== undefined ? String(dto.customerName).trim() : undefined,
           description: dto.description !== undefined ? String(dto.description).trim() : undefined,
@@ -86,8 +103,8 @@ export class ReceivablesService {
           status,
         },
       });
-      await this.upsertReceivableJournal(tx, companyId, updated.id, updated.amount, updated.dueDate);
-      await this.upsertReceivablePaymentJournal(tx, companyId, updated.id, updated.paidAmount, updated.dueDate);
+      await this.upsertReceivableJournal(tx, companyId, updated.id, updated.amount, existing.createdAt);
+
       return updated;
     });
   }
@@ -100,12 +117,13 @@ export class ReceivablesService {
     if (!existing) {
       throw new NotFoundException("Receivable not found");
     }
-    await this.assertPeriodOpen(companyId, existing.dueDate);
+    if (existing.saleId || existing.paidAmount || existing.status === "voided") throw new BadRequestException("Tagihan ini tidak dapat dihapus");
+    await this.assertPeriodOpen(companyId, existing.createdAt);
     return this.prisma.$transaction(async (tx) => {
       await tx.journalEntry.deleteMany({
         where: { companyId, sourceId: receivableId, source: { in: ["receivable", "receivable_payment"] } },
       });
-      await tx.receivable.delete({ where: { id: receivableId } });
+      await tx.receivable.delete({ where: { id: receivableId, companyId, paidAmount: 0 } });
       return { success: true };
     });
   }

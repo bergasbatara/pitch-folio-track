@@ -19,6 +19,7 @@ describe("SalesService", () => {
     prisma.$transaction.mockImplementation(async (callback: any) =>
       callback({
         company: { findUnique: jest.fn().mockResolvedValue({ closedThrough: null }) },
+        $queryRaw: jest.fn().mockResolvedValue([{ stock: 100, inventoryValue: "100000", type: "barang" }]),
         documentCounter: { upsert: jest.fn().mockResolvedValue({ value: 1 }) },
         receivable: { findFirst: jest.fn().mockResolvedValue(null) },
         product: {
@@ -39,7 +40,10 @@ describe("SalesService", () => {
           }),
         },
         account: {
-          findMany: jest.fn().mockResolvedValue([]),
+          findMany: jest.fn().mockResolvedValue([
+            { id: "inventory", code: "1201", type: "asset", isSystem: true },
+            { id: "cogs", code: "5002", type: "expense", isSystem: true },
+          ]),
           createMany: jest.fn().mockResolvedValue({ count: 2 }),
           findFirst: jest
             .fn()

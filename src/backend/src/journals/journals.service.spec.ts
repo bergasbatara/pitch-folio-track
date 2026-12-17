@@ -4,6 +4,7 @@ import { JournalsService } from "./journals.service";
 describe("JournalsService", () => {
   const makeService = () => {
     const prisma = {
+      company: { findUnique: jest.fn().mockResolvedValue({ closedThrough: null }) },
       companyMember: {
         findUnique: jest.fn(),
       },

@@ -1,9 +1,9 @@
 import { useQuery } from '@tanstack/react-query';
 import { format } from 'date-fns';
 
-export type LedgerMonth = { month: string; masuk: number; keluar: number; bersih: number; balance: number };
+export type LedgerMonth = { month: string; pemasukan: number; biaya: number; profit: number; masuk: number; keluar: number; bersih: number; balance: number };
 export type AssetBalance = { code: string; name: string; balance: number };
-type DashboardLedger = { months: LedgerMonth[]; accounts: AssetBalance[] };
+type DashboardLedger = { expenses: { date: string; total: number; category: string }[]; months: LedgerMonth[]; accounts: AssetBalance[] };
 
 export function useDashboardLedger(companyId?: string) {
   const asOf = format(new Date(), 'yyyy-MM-dd');

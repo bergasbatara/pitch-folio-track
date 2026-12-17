@@ -88,7 +88,7 @@ export default function COGS() {
     { label: 'Persediaan Awal', value: beginningInventory },
     { label: 'Pembelian Bersih', value: purchasedValue },
     { label: 'Persediaan Akhir', value: -endingInventory },
-    { label: reportedCogs !== 0 ? 'HPP dari Jurnal Beban' : 'HPP Terkalkulasi', value: cogs },
+    { label: reportedCogs === cogs ? 'HPP dari Jurnal Beban' : 'HPP Terkalkulasi', value: cogs },
   ];
 
   const exportToPDF = () => {

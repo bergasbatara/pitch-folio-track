@@ -25,6 +25,12 @@ describe("useReceivables / usePayables", () => {
             updatedAt: "2026-06-01T00:00:00.000Z",
           },
           {
+            id: "void",
+            amount: 700000,
+            paidAmount: 0,
+            status: "voided",
+          },
+          {
             id: "rec-2",
             customerName: "PT Sehat Makmur",
             description: "Invoice B",
@@ -41,7 +47,7 @@ describe("useReceivables / usePayables", () => {
 
     const { result } = renderHook(() => useReceivables("company-1"));
 
-    await waitFor(() => expect(result.current.receivables).toHaveLength(2));
+    await waitFor(() => expect(result.current.receivables).toHaveLength(3));
     expect(result.current.getTotalReceivables()).toBe(25000000);
     expect(result.current.getPendingReceivables()).toHaveLength(1);
   });
@@ -86,14 +92,14 @@ describe("useReceivables / usePayables", () => {
     await waitFor(() => expect(result.current.payables).toHaveLength(1));
 
     await act(async () => {
-      await result.current.recordPayment("pay-1", 2500000);
+      await result.current.recordPayment("pay-1", 2500000, "1002", "2026-02-01");
     });
 
     expect(fetchMock).toHaveBeenLastCalledWith(
       expect.stringContaining("/companies/company-1/payables/pay-1"),
       expect.objectContaining({
         method: "PATCH",
-        body: JSON.stringify({ paidAmount: 3500000 }),
+        body: JSON.stringify({ paidAmount: 3500000, paymentAccountCode: "1002", paymentDate: "2026-02-01", expectedPaidAmount: 1000000 }),
       }),
     );
   });

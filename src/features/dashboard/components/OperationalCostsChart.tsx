@@ -23,7 +23,7 @@ export function OperationalCostsChart({ purchases }: OperationalCostsChartProps)
       return isWithinInterval(date, { start, end });
     });
     
-    const categoryTotals: Record<string, number> = {};
+    const categoryTotals: Record<string, number> = Object.create(null);
     monthlyPurchases.forEach(p => {
       const cat = p.category || 'Lainnya';
       categoryTotals[cat] = (categoryTotals[cat] || 0) + p.total;
@@ -46,7 +46,7 @@ export function OperationalCostsChart({ purchases }: OperationalCostsChartProps)
         color: colors[index % colors.length],
       }));
     
-    const total = categoriesArray.reduce((sum, c) => sum + c.value, 0);
+    const total = monthlyPurchases.reduce((sum, c) => sum + c.total, 0);
     
     return {
       chartData: categoriesArray.length > 0 ? categoriesArray : [{ name: 'Tidak ada data', value: 1, color: 'hsl(var(--muted))' }],

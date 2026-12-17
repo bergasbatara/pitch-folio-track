@@ -7,7 +7,7 @@ export type StatementAccount = {
 };
 
 export type StatementReport = {
-  totals: { revenue: number; expense: number; netProfit: number };
+  totals: { inventoryPurchases?: number; revenue: number; expense: number; netProfit: number };
   accounts: StatementAccount[];
 };
 
@@ -82,11 +82,12 @@ export function getEquityValues(report: Pick<StatementReport, 'totals'> | null, 
 
 export function getCogsValues(report: StatementReport | null, start: Categories, end: Categories) {
   const expenses = report?.accounts.filter((account) => account.type === 'expense');
-  const purchasedValue = sumNamedAccounts(expenses, ['pembelian']);
-  const reportedCogs = sumNamedAccounts(expenses, ['hpp', 'harga pokok penjualan']);
+  const purchasedValue = report?.totals.inventoryPurchases ?? sumNamedAccounts(expenses, ['pembelian']);
+  const reportedCogs = (expenses ?? []).reduce((sum, account) =>
+    sum + (account.code === '5002' || /\bhpp\b|harga pokok penjualan/i.test(account.name) ? account.net : 0), 0);
   const beginningInventory = start.inventory;
   const endingInventory = end.inventory;
-  const cogs = reportedCogs || (beginningInventory + purchasedValue - endingInventory);
+  const cogs = report?.totals.inventoryPurchases != null ? reportedCogs : reportedCogs || (beginningInventory + purchasedValue - endingInventory);
   const totalRevenue = report?.totals.revenue ?? 0;
   const grossProfit = totalRevenue - cogs;
   return {

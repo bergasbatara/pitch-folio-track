@@ -1,3 +1,7 @@
+import { ReportsService } from "../src/reports/reports.service";
+import { ProductsService } from "../src/products/products.service";
+import { ReceivablesService } from "../src/receivables/receivables.service";
+import { PayablesService } from "../src/receivables/payables.service";
 // Run with ts-node against a disposable, migrated database only.
 import assert from "node:assert/strict";
 import { PrismaService } from "../src/prisma/prisma.service";
@@ -39,12 +43,39 @@ async function verify() {
     assert.equal(bill.amount, 150000);
     assert.equal(bill.dueDate.toISOString().slice(0,10), dueDate);
     const journals = await db.journalEntry.findMany({ where: { companyId }, include: { lines: true } });
-    assert.equal(journals.length, 2);
+    assert.equal(journals.length, 3);
+    assert.equal(sale.costOfGoods, 80000);
+    const reports = new ReportsService(db);
+    const ar = new ReceivablesService(db);
+    const ap = new PayablesService(db);
+    const report = await reports.getRangeStatement(user.id, companyId, "2026-12-01", "2026-12-05");
+    assert.equal(report.totals.inventoryPurchases, 320000);
+    assert.equal(report.totals.netProfit, 70000);
+    assert.equal(report.totals.inventoryValue, 240000);
     for (const entry of journals) {
       assert.equal(entry.date.toISOString(), date.toISOString());
       assert.match(entry.memo ?? "", /(?:INV|PB)-202612-0001/);
       assert.equal(entry.lines.reduce((sum, line) => sum + line.debit - line.credit, 0), 0);
     }
+    const dashboard = await reports.getDashboardLedger(user.id, companyId, "2026-12-05");
+    assert.equal(dashboard.months[11].profit, 70000);
+    assert.equal(dashboard.expenses.length, 0);
+    const firstPayment = { paidAmount: 50000, paymentAccountCode: "1002", expectedPaidAmount: 0, paymentDate: date };
+    const partial = await ar.updateReceivable(user.id, companyId, bill.id, firstPayment);
+    assert.equal(partial.status, "partial");
+    await assert.rejects(ar.updateReceivable(user.id, companyId, bill.id, firstPayment));
+    await assert.rejects(ar.updateReceivable(user.id, companyId, bill.id, { paidAmount: 150001 }));
+    const paid = await ar.updateReceivable(user.id, companyId, bill.id, { paidAmount: 150000, expectedPaidAmount: 50000, paymentDate: date });
+    assert.equal(paid.status, "paid");
+    await ap.updatePayable(user.id, companyId, payable.id, { paidAmount: 100000, paymentAccountCode: "1002", paymentDate: date });
+    await assert.rejects(ap.deletePayable(user.id, companyId, payable.id));
+    const snapshot = await reports.getBalanceSnapshot(user.id, companyId, "2026-12-05");
+    assert.equal(snapshot.categories.cash, 50000);
+    assert.equal(snapshot.categories.receivable, 0);
+    assert.equal(snapshot.categories.payables, 220000);
+    assert.equal(snapshot.categories.totalAssets, snapshot.categories.totalLiabilities + snapshot.categories.totalEquity);
+    assert.equal(snapshot.accounts.find(a => a.code === "1002")?.net, -50000);
+    assert.equal(await db.journalEntry.count({ where: { companyId, source: "receivable_payment" } }), 2);
     const cash = await sales.createSale(user.id, companyId, { ...input, settlementType: "cash" });
     assert.equal(cash.documentNumber, "INV-202612-0002");
     assert.equal(cash.dueDate, null);
@@ -52,16 +83,48 @@ async function verify() {
     const reversal = await sales.createSaleReturn(user.id, companyId, cash.id);
     assert.equal(reversal.documentNumber, "INV-K-202612-0001");
     assert.equal((await db.product.findUniqueOrThrow({ where: { id: productId } })).stock, 3);
+    assert.equal(Number((await db.product.findUniqueOrThrow({ where: { id: productId } })).inventoryValue), 240000);
+    const now = new Date();
     const concurrent = await Promise.allSettled([1, 2].map(() =>
-      sales.createSale(user.id, companyId, { ...input, quantity: 2, settlementType: "cash" })
+      sales.createSale(user.id, companyId, { ...input, soldAt: now, quantity: 2, settlementType: "cash" })
     ));
     assert.equal(concurrent.filter(result => result.status === "fulfilled").length, 1);
     assert.equal((await db.product.findUniqueOrThrow({ where: { id: productId } })).stock, 1);
     const service = await db.product.create({ data: { companyId, type: "jasa", name: "Konsultasi", price: 150000, stock: 0 } });
     const serviceSale = await sales.createSale(user.id, companyId, { ...input, productId: service.id, settlementType: "cash" });
-    assert.equal(serviceSale.documentNumber, "INV-202612-0004");
+    assert.match(serviceSale.documentNumber ?? "", /^INV-202612-/);
     await sales.createSaleCancellation(user.id, companyId, serviceSale.id);
     assert.equal((await db.product.findUniqueOrThrow({ where: { id: service.id } })).stock, 0);
+    await purchases.createPurchase(user.id, companyId, { productId, itemName: "Kopi", quantity: 1, unitCost: 120000, date: now, settlementType: "cash" });
+    const weighted = await sales.createSale(user.id, companyId, { ...input, soldAt: now, settlementType: "cash" });
+    assert.equal(weighted.costOfGoods, 100000);
+    const products = new ProductsService(db);
+    const legacy = await db.product.create({ data: { companyId, name: "Legacy", stock: 2, price: 90000 } });
+    await assert.rejects(sales.createSale(user.id, companyId, { ...input, productId: legacy.id, settlementType: "cash" }), /Verifikasi/);
+    await products.updateProduct(user.id, companyId, legacy.id, { verifiedValue: 100000 });
+    await assert.rejects(products.updateProduct(user.id, companyId, legacy.id, { verifiedValue: 90000 }));
+    const opening = await products.createProduct(user.id, companyId, { name: "Teh", stock: 2, price: 50000, buyPrice: 30000 });
+    assert.equal(Number(opening.inventoryValue), 60000);
+    assert.equal(await db.journalEntry.count({ where: { companyId, source: "opening_product" } }), 1);
+    const tax = await db.taxCode.create({ data: { companyId, name: "PPN", code: "PPN", rate: 11 } });
+    const taxed = await sales.createSale(user.id, companyId, { productId: opening.id, customerId: customer.id, quantity: 1,
+      pricePerUnit: 50000, taxCodeId: tax.id, soldAt: now });
+    const taxedBill = await db.receivable.findFirstOrThrow({ where: { saleId: taxed.id } });
+    const originalJournal = () => db.journalEntry.findFirstOrThrow({
+      where: { companyId, source: "receivable", sourceId: taxedBill.id }, include: { lines: { orderBy: { id: "asc" } } },
+    });
+    const before = await originalJournal();
+    assert.equal(before.lines.length, 3);
+    await ar.updateReceivable(user.id, companyId, taxedBill.id, { paidAmount: 10000 });
+    assert.deepEqual(await originalJournal(), before);
+    const returned = await purchases.createPurchase(user.id, companyId, {
+      supplierId: supplier.id, productId: opening.id, itemName: "Teh", quantity: 1, unitCost: 40000, date: now,
+    });
+    await purchases.createPurchaseReturn(user.id, companyId, returned.id);
+    const voidBill = await db.payable.findFirstOrThrow({ where: { purchaseId: returned.id } });
+    assert.equal(voidBill.status, "voided");
+    await assert.rejects(ap.updatePayable(user.id, companyId, voidBill.id, { paidAmount: 1000 }));
+    assert.equal(Number((await db.product.findUniqueOrThrow({ where: { id: opening.id } })).inventoryValue), 30000);
     await db.customer.delete({ where: { id: customer.id } });
     const archived = await db.sale.findUniqueOrThrow({ where: { id: sale.id } });
     assert.equal(archived.customerId, null);

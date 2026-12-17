@@ -2,7 +2,6 @@ import { useDashboardLedger } from '@/features/dashboard/useDashboardLedger';
 import { MainLayout } from '@/components/layout/MainLayout';
 import { useSales } from '@/features/sales';
 import { useCompanyProfile } from '@/features/onboarding';
-import { usePurchases, usePurchaseCategories } from '@/features/purchases/hooks/usePurchases';
 import { useReceivables, usePayables } from '@/features/receivables';
 import { 
   CashFlowChart, 
@@ -24,38 +23,25 @@ export default function Index() {
   const { company } = useCompanyProfile();
   const ledger = useDashboardLedger(company?.id);
   const { sales } = useSales(company?.id);
-  const { purchases } = usePurchases(company?.id);
-  const { categories } = usePurchaseCategories(company?.id);
   const { receivables } = useReceivables(company?.id);
   const { payables } = usePayables(company?.id);
 
-  const getCategoryName = (categoryId: string) => {
-    const cat = categories.find(c => c.id === categoryId);
-    return cat?.name || 'Lainnya';
-  };
-
-  const salesData = sales.map(s => ({
+  const salesData = sales.filter(s => s.status === 'posted').map(s => ({
     date: new Date(s.soldAt).toISOString(),
-    total: s.totalPrice,
+    total: s.transactionType === 'sale' ? s.totalPrice : -s.totalPrice,
     productName: s.productName,
-    quantity: s.quantity,
+    quantity: s.transactionType === 'sale' ? s.quantity : -s.quantity,
   }));
 
-  const purchasesData = purchases.map(p => ({
-    date: p.date,
-    total: p.totalCost,
-    category: getCategoryName(p.categoryId),
-  }));
-
-  const receivablesData = receivables.map(r => ({
+  const receivablesData = receivables.filter(r => r.status !== 'voided').map(r => ({
     date: r.dueDate,
-    amount: r.amount,
+    amount: r.amount - r.paidAmount,
     status: r.status,
   }));
 
-  const payablesData = payables.map(p => ({
+  const payablesData = payables.filter(p => p.status !== 'voided').map(p => ({
     date: p.dueDate,
-    amount: p.amount,
+    amount: p.amount - p.paidAmount,
     status: p.status,
   }));
 
@@ -110,8 +96,8 @@ export default function Index() {
 
           {/* Row 3: Operational Costs + Profit/Loss */}
           <div className="grid gap-6 lg:grid-cols-2 mb-6">
-            <OperationalCostsChart purchases={purchasesData} />
-            <ProfitLossChart sales={salesData} purchases={purchasesData} />
+            {ledger.data && <OperationalCostsChart purchases={ledger.data.expenses} />}
+            {ledger.data && <ProfitLossChart months={ledger.data.months} />}
           </div>
 
           {/* Row 4: Cash + Top Products */}

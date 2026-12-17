@@ -2,6 +2,7 @@ export type ProductType = 'barang' | 'jasa';
 export type ProductUnit = 'pcs' | 'box' | 'gr' | 'kg' | 'liter' | 'meter' | 'unit' | 'lusin' | 'rim' | 'lainnya';
 
 export interface Product {
+  inventoryValue?: string | null;
   id: string;
   code?: string | null;
   name: string;
@@ -15,6 +16,7 @@ export interface Product {
 }
 
 export interface ProductFormData {
+  verifiedValue?: number;
   code?: string;
   name: string;
   type?: ProductType;

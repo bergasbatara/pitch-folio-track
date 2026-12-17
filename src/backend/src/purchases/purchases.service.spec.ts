@@ -23,6 +23,7 @@ describe("PurchasesService", () => {
           findFirst: jest.fn(),
           upsert: jest.fn().mockResolvedValue({ id: "cat-1", name: "Umum" }),
         },
+        $queryRaw: jest.fn().mockResolvedValue([{ stock: 100, inventoryValue: "100000", type: "barang" }]),
         documentCounter: { upsert: jest.fn().mockResolvedValue({ value: 1 }) },
         payable: { findFirst: jest.fn().mockResolvedValue(null) },
         product: {

@@ -107,10 +107,10 @@ export class ReportsService {
     end.setUTCHours(23, 59, 59, 999);
     const months = Array.from({ length: 12 }, (_, i) => ({
       month: new Date(Date.UTC(end.getUTCFullYear(), end.getUTCMonth() - 11 + i, 1)).toISOString().slice(0, 7),
-      masuk: 0, keluar: 0, bersih: 0, balance: 0,
+      masuk: 0, keluar: 0, bersih: 0, balance: 0, pemasukan: 0, biaya: 0, profit: 0,
     }));
     const lines = await this.prisma.journalLine.findMany({
-      where: { entry: { companyId, status: "posted", date: { lte: end } }, account: { companyId, type: "asset" } },
+      where: { entry: { companyId, status: "posted", date: { lte: end } }, account: { companyId, type: { in: ["asset", "expense", "revenue"] } } },
       select: {
         debit: true, credit: true, entryId: true,
         entry: { select: { date: true } },
@@ -118,9 +118,24 @@ export class ReportsService {
       },
     });
     const accounts = new Map<string, { code: string; name: string; balance: number }>();
+    const expenses = new Map<string, { date: string; total: number; category: string }>();
     const movements = new Map<string, { month: string; amount: number }>();
     for (const { account, debit, credit, entry, entryId } of lines) {
       const amount = Number(debit) - Number(credit);
+      if (account.type !== "asset") {
+        const month = months.find(m => m.month === entry.date.toISOString().slice(0, 7));
+        if (!month) continue;
+        if (account.type === "revenue") month.pemasukan -= amount;
+        else {
+          month.biaya += amount;
+          if (account.code !== DEFAULT_ACCOUNT_CODES.cogs && month === months[11]) {
+            const expense = expenses.get(account.id) ?? { date: month.month + "-01", total: 0, category: account.name };
+            expense.total += amount;
+            expenses.set(account.id, expense);
+          }
+        }
+        continue;
+      }
       const row = accounts.get(account.id) ?? { code: account.code, name: account.name, balance: 0 };
       row.balance += amount;
       accounts.set(account.id, row);
@@ -138,11 +153,12 @@ export class ReportsService {
       else bucket.keluar -= movement.amount;
     }
     for (const month of months) {
+      month.profit = month.pemasukan - month.biaya;
       month.bersih = month.masuk - month.keluar;
       balance += month.bersih;
       month.balance = balance;
     }
-    return { months, accounts: [...accounts.values()].sort((a, b) => a.code.localeCompare(b.code)) };
+    return { months, expenses: [...expenses.values()], accounts: [...accounts.values()].sort((a, b) => a.code.localeCompare(b.code)) };
   }
 
   async getFinancialRatios(
@@ -255,6 +271,7 @@ export class ReportsService {
         },
       },
       include: {
+        entry: { select: { source: true } },
         account: { select: { id: true, code: true, name: true, type: true, normalBalance: true } },
       },
     });
@@ -268,6 +285,8 @@ export class ReportsService {
       expense: 0,
     };
 
+    let inventoryPurchases = 0;
+    const purchaseSources = new Set(["purchase", "payable", "purchase_return", "purchase_cancellation", "payable_return", "payable_cancellation"]);
     let cashIn = 0;
     let cashOut = 0;
     let receivableChange = 0;
@@ -277,6 +296,9 @@ export class ReportsService {
       const debit = Number(line.debit ?? 0);
       const credit = Number(line.credit ?? 0);
       const account = line.account;
+      if (account.code === DEFAULT_ACCOUNT_CODES.inventory && purchaseSources.has(line.entry?.source ?? "")) {
+        inventoryPurchases += debit - credit;
+      }
 
       const existing = accountMap.get(account.id) ?? {
         id: account.id,
@@ -333,6 +355,7 @@ export class ReportsService {
         receivableChange,
         payableChange,
         inventoryValue: balanceCategories.inventory,
+        inventoryPurchases,
       },
       byType: totalsByType,
       accounts: Array.from(accountMap.values()).sort((a, b) => a.code.localeCompare(b.code)),

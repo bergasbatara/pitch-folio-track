@@ -26,7 +26,7 @@ export function ReceivablesChart({ receivables }: ReceivablesChartProps) {
       const monthReceivables = receivables
         .filter(r => {
           const date = parseISO(r.date);
-          return isWithinInterval(date, { start, end }) && r.status === 'pending';
+          return isWithinInterval(date, { start, end }) && r.status !== 'paid' && r.status !== 'voided';
         })
         .reduce((sum, r) => sum + r.amount, 0);
       

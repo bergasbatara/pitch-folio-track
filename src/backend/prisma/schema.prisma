@@ -99,6 +99,8 @@ model CompanyMember {
 }
 
 model Product {
+  inventoryValue Decimal? @db.Decimal(20, 0)
+  inventoryAsOf DateTime?
   id        String   @id @default(uuid())
   companyId String
   code      String?
@@ -121,6 +123,7 @@ model Product {
 }
 
 model Sale {
+  costOfGoods Int?
   documentNumber String?
   dueDate DateTime?
   customerId String?
@@ -173,6 +176,7 @@ model PurchaseCategory {
 }
 
 model Purchase {
+  inventoryCost Int?
   documentNumber String?
   dueDate DateTime?
   supplierId String?
