@@ -1,3 +1,4 @@
+import { moveStock, nextDocumentNumber, paymentDeadline, resolveContact } from "../common/trade-document";
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
 import { PrismaService } from "../prisma/prisma.service";
 import { CreatePurchaseDto } from "./dto/create-purchase.dto";
@@ -80,7 +81,11 @@ export class PurchasesService {
         throw new NotFoundException("Product not found");
       }
       const taxCode = await this.resolveTaxCode(tx, companyId, dto.taxCodeId);
+      if (!product && !dto.itemName?.trim()) throw new BadRequestException("Isi nama pembelian nonstok");
       const settlementType = dto.settlementType ?? "payable";
+      const contact = await resolveContact(tx, companyId, "supplier", dto.supplierId, settlementType !== "cash");
+      const dueDate = paymentDeadline(settlementType, effectiveDate, dto.dueDate);
+      const documentNumber = await nextDocumentNumber(tx, companyId, "PB", effectiveDate);
       const subtotalCost = dto.quantity * dto.unitCost;
       const taxRate = taxCode?.rate ?? 0;
       const taxAmount = this.calculateTaxAmount(subtotalCost, taxRate);
@@ -93,8 +98,10 @@ export class PurchasesService {
           taxCodeId: taxCode?.id,
           status: "posted",
           settlementType,
-          itemName: String(dto.itemName ?? "").trim(),
-          supplier: dto.supplier ? String(dto.supplier).trim() : undefined,
+          documentNumber, dueDate,
+          supplierId: contact?.id,
+          supplier: contact?.name,
+          itemName: product?.name ?? dto.itemName.trim(),
           quantity: dto.quantity,
           unitCost: dto.unitCost,
           subtotalCost,
@@ -112,10 +119,7 @@ export class PurchasesService {
       });
 
       if (product) {
-        await tx.product.update({
-          where: { id: product.id },
-          data: { stock: product.stock + dto.quantity },
-        });
+        await moveStock(tx, companyId, product, dto.quantity);
       }
 
       await this.syncPurchaseSettlement(tx, companyId, purchase);
@@ -163,6 +167,8 @@ export class PurchasesService {
         throw new NotFoundException("Product not found");
       }
       const nextProductId = resolvedProductId ?? purchase.productId;
+      const selectedProduct = nextProductId ? await tx.product.findFirst({ where: { companyId, id: nextProductId } }) : null;
+      if (nextProductId && !selectedProduct) throw new NotFoundException("Product not found");
       const nextQuantity = dto.quantity ?? purchase.quantity;
       const nextUnitCost = dto.unitCost ?? purchase.unitCost;
       const nextTaxCodeId = dto.taxCodeId === undefined ? purchase.taxCodeId : dto.taxCodeId;
@@ -171,6 +177,9 @@ export class PurchasesService {
       const taxRate = taxCode?.rate ?? 0;
       const taxAmount = this.calculateTaxAmount(subtotalCost, taxRate);
       const settlementType = dto.settlementType ?? purchase.settlementType;
+      const contactId = dto.supplierId === undefined ? purchase.supplierId : dto.supplierId;
+      const contact = await resolveContact(tx, companyId, "supplier", contactId, settlementType !== "cash");
+      const dueDate = paymentDeadline(settlementType, dto.date ?? purchase.date, dto.dueDate ?? purchase.dueDate);
 
       if (nextProductId !== purchase.productId) {
         if (purchase.productId) {
@@ -180,14 +189,7 @@ export class PurchasesService {
           if (!oldProduct) {
             throw new NotFoundException("Product not found");
           }
-          const newStock = oldProduct.stock - purchase.quantity;
-          if (newStock < 0) {
-            throw new BadRequestException("Stock would become negative");
-          }
-          await tx.product.update({
-            where: { id: oldProduct.id },
-            data: { stock: newStock },
-          });
+          await moveStock(tx, companyId, oldProduct, -purchase.quantity);
         }
 
         if (nextProductId) {
@@ -197,10 +199,7 @@ export class PurchasesService {
           if (!newProduct) {
             throw new NotFoundException("Product not found");
           }
-          await tx.product.update({
-            where: { id: newProduct.id },
-            data: { stock: newProduct.stock + nextQuantity },
-          });
+          await moveStock(tx, companyId, newProduct, nextQuantity);
         }
       } else if (nextProductId) {
         if (nextQuantity !== purchase.quantity) {
@@ -211,14 +210,7 @@ export class PurchasesService {
             throw new NotFoundException("Product not found");
           }
           const delta = nextQuantity - purchase.quantity;
-          const newStock = product.stock + delta;
-          if (newStock < 0) {
-            throw new BadRequestException("Stock would become negative");
-          }
-          await tx.product.update({
-            where: { id: product.id },
-            data: { stock: newStock },
-          });
+          await moveStock(tx, companyId, product, delta);
         }
       }
 
@@ -229,8 +221,10 @@ export class PurchasesService {
           productId: nextProductId,
           taxCodeId: taxCode?.id ?? null,
           settlementType,
-          itemName: dto.itemName !== undefined ? String(dto.itemName).trim() : undefined,
-          supplier: dto.supplier !== undefined ? String(dto.supplier).trim() : undefined,
+          dueDate,
+          supplierId: contact?.id ?? null,
+          supplier: contactId === purchase.supplierId ? purchase.supplier : contact?.name ?? null,
+          itemName: selectedProduct?.name ?? dto.itemName?.trim() ?? purchase.itemName,
           quantity: nextQuantity,
           unitCost: nextUnitCost,
           subtotalCost,
@@ -286,14 +280,7 @@ export class PurchasesService {
         if (!product) {
           throw new NotFoundException("Product not found");
         }
-        const newStock = product.stock - purchase.quantity;
-        if (newStock < 0) {
-          throw new BadRequestException("Stock would become negative");
-        }
-        await tx.product.update({
-          where: { id: product.id },
-          data: { stock: newStock },
-        });
+        await moveStock(tx, companyId, product, -purchase.quantity);
       }
 
       const payable = await tx.payable.findFirst({
@@ -365,14 +352,7 @@ export class PurchasesService {
         if (!product) {
           throw new NotFoundException("Product not found");
         }
-        const newStock = product.stock - purchase.quantity;
-        if (newStock < 0) {
-          throw new BadRequestException("Stock would become negative");
-        }
-        await tx.product.update({
-          where: { id: product.id },
-          data: { stock: newStock },
-        });
+        await moveStock(tx, companyId, product, -purchase.quantity);
       }
 
       const correction = await tx.purchase.create({
@@ -394,6 +374,8 @@ export class PurchasesService {
           taxAmount: purchase.taxAmount,
           totalCost: purchase.totalCost,
           date: correctionDate,
+          documentNumber: await nextDocumentNumber(tx, companyId, "PB-K", correctionDate),
+          supplierId: purchase.supplierId,
           notes: purchase.notes,
         },
         include: {
@@ -404,8 +386,8 @@ export class PurchasesService {
       });
 
       const memoPrefix = transactionType === "purchase_return"
-        ? `Retur Pembelian #${purchase.id}`
-        : `Pembatalan Pembelian #${purchase.id}`;
+        ? `Retur Pembelian ${purchase.documentNumber ?? "lama"}`
+        : `Pembatalan Pembelian ${purchase.documentNumber ?? "lama"}`;
 
       if (purchase.settlementType === "cash") {
         await this.createReversalEntries(
@@ -550,7 +532,7 @@ export class PurchasesService {
         data: {
           companyId,
           date,
-          memo: `${memoPrefix} (${original.id})`,
+          memo: memoPrefix,
           source: reversalSource,
           sourceId: reversalSourceId,
           status: "posted",
@@ -577,6 +559,7 @@ export class PurchasesService {
     taxAmount: number,
     totalCost: number,
     date: Date,
+    documentNumber: string | null,
   ) {
     await this.ensureDefaultAccounts(tx, companyId);
     const cashId = await this.getAccountIdByCode(tx, companyId, DEFAULT_ACCOUNT_CODES.cash);
@@ -592,7 +575,7 @@ export class PurchasesService {
         data: {
           companyId,
           date,
-          memo: `Pembelian #${purchaseId}`,
+          memo: `Pembelian ${documentNumber ?? "lama"}`,
           source: "purchase",
           sourceId: purchaseId,
           status: "posted",
@@ -604,7 +587,7 @@ export class PurchasesService {
 
     await tx.journalEntry.update({
       where: { id: existing.id },
-      data: { date, memo: `Pembelian #${purchaseId}`, status: "posted" },
+      data: { date, memo: `Pembelian ${documentNumber ?? "lama"}`, status: "posted" },
     });
     await tx.journalLine.deleteMany({ where: { entryId: existing.id } });
     await tx.journalLine.createMany({ data: this.buildCashPurchaseJournalLines(existing.id, expenseId, taxInputId, cashId, subtotalCost, taxAmount, totalCost) });
@@ -614,6 +597,7 @@ export class PurchasesService {
     tx: Prisma.TransactionClient,
     companyId: string,
     purchase: {
+      documentNumber: string | null; dueDate: Date | null;
       id: string;
       itemName: string;
       supplier: string | null;
@@ -643,6 +627,7 @@ export class PurchasesService {
         purchase.taxAmount,
         purchase.totalCost,
         purchase.date,
+        purchase.documentNumber,
       );
       return;
     }
@@ -674,6 +659,7 @@ export class PurchasesService {
     tx: Prisma.TransactionClient,
     companyId: string,
     purchase: {
+      documentNumber: string | null; dueDate: Date | null;
       id: string;
       itemName: string;
       supplier: string | null;
@@ -693,8 +679,8 @@ export class PurchasesService {
     const payableAccountId = await this.getAccountIdByCode(tx, companyId, DEFAULT_ACCOUNT_CODES.payable);
     const cashId = await this.getAccountIdByCode(tx, companyId, DEFAULT_ACCOUNT_CODES.cash);
     const paidAmount = Math.min(existing?.paidAmount ?? 0, purchase.totalCost);
-    const dueDate = purchase.date;
-    const description = purchase.itemName;
+    const dueDate = purchase.dueDate ?? purchase.date;
+    const description = [purchase.documentNumber, purchase.itemName].filter(Boolean).join(" ");
 
     const payable = existing
       ? await tx.payable.update({
@@ -731,7 +717,7 @@ export class PurchasesService {
           await tx.journalEntry.create({
             data: {
               companyId,
-              date: dueDate,
+              date: purchase.date,
               memo: `Pembelian ${description}`,
               source: "payable",
               sourceId: payable.id,
@@ -744,7 +730,7 @@ export class PurchasesService {
       await tx.journalEntry.update({
         where: { id: payableEntry.id },
         data: {
-          date: dueDate,
+          date: purchase.date,
           memo: `Pembelian ${description}`,
           status: "posted",
         },
@@ -781,7 +767,7 @@ export class PurchasesService {
           await tx.journalEntry.create({
             data: {
               companyId,
-              date: dueDate,
+              date: purchase.date,
               memo: `Pembayaran ${description}`,
               source: "payable_payment",
               sourceId: payable.id,
@@ -794,7 +780,7 @@ export class PurchasesService {
       await tx.journalEntry.update({
         where: { id: paymentEntry.id },
         data: {
-          date: dueDate,
+          date: purchase.date,
           memo: `Pembayaran ${description}`,
           status: "posted",
         },

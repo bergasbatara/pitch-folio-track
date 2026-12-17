@@ -120,6 +120,8 @@ export function usePurchases(companyId?: string) {
     const tempId = `temp-${crypto.randomUUID?.() ?? Math.random().toString(36).slice(2)}`;
     const optimistic = hydratePurchase({
       id: tempId,
+      status: 'posted',
+      transactionType: 'purchase',
       date: data.date,
       categoryId: '',
       itemName: data.itemName,

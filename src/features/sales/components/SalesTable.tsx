@@ -83,7 +83,9 @@ export function SalesTable({ sales, onDelete, onCreateReturn, onCreateCancellati
               <TableCell className="text-muted-foreground">
                 {formatDateId(sale.soldAt)}
               </TableCell>
-              <TableCell className="font-medium">{sale.productName}</TableCell>
+              <TableCell className="font-medium">{sale.productName}
+                <div className="text-xs font-normal text-muted-foreground">{[sale.documentNumber, sale.customerName, sale.dueDate && "Jatuh tempo " + formatDateId(sale.dueDate)].filter(Boolean).join(" · ")}</div>
+              </TableCell>
               <TableCell>
                 <Badge variant={transactionTypeVariant[sale.transactionType]}>
                   {transactionTypeLabel[sale.transactionType]}

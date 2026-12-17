@@ -93,7 +93,9 @@ export function PurchasesTable({ purchases, onEdit, onDelete, onCreateReturn, on
               <TableCell className="text-muted-foreground">
                 {formatDateId(purchase.date)}
               </TableCell>
-              <TableCell className="font-medium">{purchase.itemName}</TableCell>
+              <TableCell className="font-medium">{purchase.itemName}
+                <div className="text-xs font-normal text-muted-foreground">{[purchase.documentNumber, purchase.dueDate && "Jatuh tempo " + formatDateId(purchase.dueDate)].filter(Boolean).join(" · ")}</div>
+              </TableCell>
               <TableCell>
                 <Badge variant={transactionTypeVariant[purchase.transactionType]}>
                   {transactionTypeLabel[purchase.transactionType]}

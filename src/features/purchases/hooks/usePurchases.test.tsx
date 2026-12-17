@@ -14,6 +14,7 @@ describe("usePurchases", () => {
         ok: true,
         json: async () => [
           {
+            status: "posted",
             id: "purchase-1",
             date: "2026-01-03T00:00:00.000Z",
             categoryId: "cat-1",

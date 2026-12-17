@@ -1,3 +1,4 @@
+import { useCustomers } from '@/features/customers/hooks/useCustomers';
 import { useState } from 'react';
 import { MainLayout } from '@/components/layout/MainLayout';
 import { Button } from '@/components/ui/button';
@@ -29,7 +30,9 @@ export default function Sales() {
     isMutating,
     error: salesError,
   } = useSales(company?.id);
-  const { products, error: productsError } = useProducts(company?.id);
+  const { products, refreshProducts, error: productsError } = useProducts(company?.id);
+  const { customers, error: contactError } = useCustomers(company?.id);
+  useErrorToast(contactError, 'Gagal memuat kontak');
   const { taxCodes, error: taxCodesError } = useTaxCodes(company?.id);
   useErrorToast(companyError, 'Gagal memuat perusahaan');
   useErrorToast(salesError, 'Gagal memuat penjualan');
@@ -39,6 +42,7 @@ export default function Sales() {
   const handleAddSale = async (data: SaleFormData) => {
     if (!company?.id) return;
     await addSale(data);
+    void refreshProducts();
   };
 
   const handleCreateReturn = async (sale: Sale) => {
@@ -101,6 +105,7 @@ export default function Sales() {
         onClose={() => setIsModalOpen(false)}
         onSubmit={handleAddSale}
         products={products}
+        customers={customers} busy={isMutating}
         taxCodes={taxCodes}
       />
       <TransactionReversalDialog
@@ -122,6 +127,7 @@ export default function Sales() {
           } else {
             await createSaleCancellation(saleCorrection.sale.id);
           }
+          void refreshProducts();
           setSaleCorrection(null);
         }}
         isSubmitting={isMutating}

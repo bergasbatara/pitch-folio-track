@@ -1,7 +1,9 @@
+import { TradeContact } from '@/shared/TradeContact';
 import { useState, useEffect } from 'react';
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
@@ -27,6 +29,8 @@ interface AddSaleModalProps {
   onClose: () => void;
   onSubmit: (data: SaleFormData) => Promise<void> | void;
   products: Product[];
+  customers: { id: string; name: string; email?: string; phone?: string }[];
+  busy: boolean;
   taxCodes: TaxCode[];
 }
 
@@ -36,6 +40,7 @@ export function AddSaleModal({
   onSubmit,
   products,
   taxCodes,
+  customers, busy,
 }: AddSaleModalProps) {
   const today = todayInputValue();
   const [formData, setFormData] = useState<SaleFormData>({
@@ -89,13 +94,14 @@ export function AddSaleModal({
     e.preventDefault();
     if (!selectedProduct) return;
 
-    if (formData.quantity > selectedProduct.stock) {
+    if (selectedProduct.type !== 'jasa' && formData.quantity > selectedProduct.stock) {
       alert(`Stok tidak cukup! Hanya tersedia ${selectedProduct.stock} unit.`);
       return;
     }
 
     await onSubmit({
       ...formData,
+      dueDate: formData.settlementType === 'cash' ? undefined : formData.dueDate ?? formData.soldAt,
       productCode: productCode.trim() || undefined,
       taxCodeId: formData.taxCodeId ?? null,
     });
@@ -105,9 +111,10 @@ export function AddSaleModal({
 
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
-      <DialogContent className="sm:max-w-[480px] bg-card border-border">
+      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-[480px] bg-card border-border">
         <DialogHeader>
           <DialogTitle className="text-foreground">Catat Penjualan Baru</DialogTitle>
+          <DialogDescription className="sr-only">Pilih produk, metode pembayaran, dan kontak untuk transaksi kredit.</DialogDescription>
         </DialogHeader>
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="space-y-2">
@@ -145,7 +152,7 @@ export function AddSaleModal({
               <SelectContent>
                 {products.map((product) => (
                   <SelectItem key={product.id} value={product.id}>
-                    {product.name} {product.code ? `(${product.code})` : ''} (Stok: {product.stock})
+                    {product.name} {product.code ? `(${product.code})` : ''} {product.type === 'jasa' ? '(Jasa)' : `(Stok: ${product.stock})`}
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -170,6 +177,11 @@ export function AddSaleModal({
               Penjualan kredit akan otomatis masuk ke Piutang Usaha. Gunakan opsi tunai hanya jika pelanggan langsung membayar.
             </p>
           </div>
+          <TradeContact kind="customer" contacts={customers} selected={formData.customerId}
+            credit={formData.settlementType !== 'cash'} date={formData.soldAt ?? today} dueDate={formData.dueDate}
+            onSelect={customerId => setFormData({ ...formData, customerId: customerId || null })}
+            onDeadline={dueDate => setFormData({ ...formData, dueDate })} />
+
 
           <div className="space-y-2">
             <Label htmlFor="taxCode">Pajak</Label>
@@ -197,12 +209,12 @@ export function AddSaleModal({
               id="quantity"
               type="number"
               min="1"
-              max={selectedProduct?.stock || 999}
+              max={selectedProduct?.type === 'jasa' ? undefined : selectedProduct?.stock}
               value={formData.quantity}
               onChange={(e) => setFormData({ ...formData, quantity: parseInt(e.target.value, 10) || 1 })}
               className="bg-background border-border"
             />
-            {selectedProduct && (
+            {selectedProduct && selectedProduct.type !== 'jasa' && (
               <p className="text-xs text-muted-foreground">
                 Stok tersedia: {selectedProduct.stock} unit
               </p>
@@ -214,7 +226,7 @@ export function AddSaleModal({
             <Input
               id="price"
               type="number"
-              step="0.01"
+              step="1"
               min="0"
               value={formData.pricePerUnit}
               onChange={(e) => setFormData({ ...formData, pricePerUnit: parseFloat(e.target.value) || 0 })}
@@ -263,7 +275,7 @@ export function AddSaleModal({
             <Button type="button" variant="outline" onClick={onClose}>
               Batal
             </Button>
-            <Button type="submit" disabled={!formData.productId || formData.quantity < 1}>
+            <Button type="submit" disabled={busy || (formData.settlementType !== 'cash' && !formData.customerId) || !formData.productId || formData.quantity < 1}>
               Catat Penjualan
             </Button>
           </div>

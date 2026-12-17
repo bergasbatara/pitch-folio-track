@@ -18,17 +18,24 @@ describe("PurchasesService", () => {
     prisma.companyMember.findUnique.mockResolvedValue({ role: "owner" });
     prisma.$transaction.mockImplementation(async (callback: any) =>
       callback({
+        company: { findUnique: jest.fn().mockResolvedValue({ closedThrough: null }) },
         purchaseCategory: {
           findFirst: jest.fn(),
           upsert: jest.fn().mockResolvedValue({ id: "cat-1", name: "Umum" }),
         },
+        documentCounter: { upsert: jest.fn().mockResolvedValue({ value: 1 }) },
+        payable: { findFirst: jest.fn().mockResolvedValue(null) },
         product: {
+          updateMany: jest.fn().mockResolvedValue({ count: 1 }),
           findFirst: jest.fn().mockResolvedValue({ id: "product-1", name: "Paracetamol", code: "OB001", stock: 10 }),
           update: jest.fn().mockResolvedValue({}),
         },
         purchase: {
           create: jest.fn().mockResolvedValue({
             id: "purchase-1",
+            settlementType: "cash",
+            taxAmount: 0,
+            subtotalCost: 36000000,
             totalCost: 36000000,
             date: new Date("2026-01-03T00:00:00.000Z"),
             category: { name: "Umum" },
@@ -40,6 +47,7 @@ describe("PurchasesService", () => {
           createMany: jest.fn().mockResolvedValue({ count: 2 }),
           findFirst: jest
             .fn()
+            .mockResolvedValue({ id: "tax" })
             .mockResolvedValueOnce({ id: "cash", code: "1001" })
             .mockResolvedValueOnce({ id: "purchases", code: "5001" }),
         },
@@ -54,6 +62,7 @@ describe("PurchasesService", () => {
     );
 
     const result = await service.createPurchase("user-1", "company-1", {
+      settlementType: "cash",
       productId: "product-1",
       quantity: 2000,
       unitCost: 18000,
@@ -70,6 +79,7 @@ describe("PurchasesService", () => {
     prisma.companyMember.findUnique.mockResolvedValue({ role: "owner" });
     prisma.$transaction.mockImplementation(async (callback: any) =>
       callback({
+        company: { findUnique: jest.fn().mockResolvedValue({ closedThrough: null }) },
         purchaseCategory: {
           findFirst: jest.fn(),
           upsert: jest.fn().mockResolvedValue({ id: "cat-1", name: "Umum" }),
@@ -95,6 +105,7 @@ describe("PurchasesService", () => {
     prisma.companyMember.findUnique.mockResolvedValue({ role: "owner" });
     prisma.$transaction.mockImplementation(async (callback: any) =>
       callback({
+        company: { findUnique: jest.fn().mockResolvedValue({ closedThrough: null }) },
         purchase: {
           findFirst: jest.fn().mockResolvedValue({
             id: "purchase-1",

@@ -1,7 +1,10 @@
+import type { Product } from '@/features/products/types';
+import { TradeContact } from '@/shared/TradeContact';
 import { useEffect, useState } from 'react';
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
@@ -28,6 +31,9 @@ interface AddPurchaseModalProps {
   onAddPurchase: (purchase: PurchaseFormData) => Promise<void> | void;
   editingPurchase?: Purchase | null;
   onUpdatePurchase?: (id: string, updates: Partial<PurchaseFormData>) => Promise<void> | void;
+  products: Product[];
+  suppliers: { id: string; name: string; email?: string; phone?: string }[];
+  busy: boolean;
   taxCodes: TaxCode[];
 }
 
@@ -40,13 +46,15 @@ export function AddPurchaseModal({
   editingPurchase,
   onUpdatePurchase,
   taxCodes,
+  products, suppliers, busy,
 }: AddPurchaseModalProps) {
   const [date, setDate] = useState(defaultDate());
   const [itemName, setItemName] = useState('');
-  const [productCode, setProductCode] = useState('');
+  const [productId, setProductId] = useState('');
   const [taxCodeId, setTaxCodeId] = useState<string | null>(null);
   const [settlementType, setSettlementType] = useState<'cash' | 'payable'>('payable');
-  const [supplier, setSupplier] = useState('');
+  const [dueDate, setDueDate] = useState<string>();
+  const [supplierId, setSupplierId] = useState('');
   const [quantity, setQuantity] = useState('');
   const [unitCost, setUnitCost] = useState('');
   const [notes, setNotes] = useState('');
@@ -61,10 +69,11 @@ export function AddPurchaseModal({
     if (editingPurchase && open) {
       setDate(toInputDate(editingPurchase.date));
       setItemName(editingPurchase.itemName ?? '');
-      setProductCode(editingPurchase.productCode ?? '');
+      setProductId(editingPurchase.productId ?? '');
       setTaxCodeId(editingPurchase.taxCodeId ?? null);
       setSettlementType(editingPurchase.settlementType ?? 'payable');
-      setSupplier(editingPurchase.supplier ?? '');
+      setSupplierId(editingPurchase.supplierId ?? '');
+      setDueDate(editingPurchase.dueDate?.slice(0, 10));
       setQuantity(editingPurchase.quantity?.toString() ?? '');
       setUnitCost(editingPurchase.unitCost?.toString() ?? '');
       setNotes(editingPurchase.notes ?? '');
@@ -78,10 +87,11 @@ export function AddPurchaseModal({
   const resetForm = () => {
     setDate(defaultDate());
     setItemName('');
-    setProductCode('');
+    setProductId('');
     setTaxCodeId(null);
     setSettlementType('payable');
-    setSupplier('');
+    setSupplierId('');
+    setDueDate(undefined);
     setQuantity('');
     setUnitCost('');
     setNotes('');
@@ -94,11 +104,12 @@ export function AddPurchaseModal({
 
     const purchaseData: PurchaseFormData = {
       date,
-      productCode: productCode.trim() || undefined,
+      productId: productId.trim() || undefined,
       taxCodeId,
       settlementType,
       itemName: itemName.trim(),
-      supplier: supplier.trim() || undefined,
+      supplierId: supplierId || null,
+      dueDate: settlementType === 'cash' ? undefined : dueDate ?? date,
       quantity: parseFloat(quantity),
       unitCost: parseFloat(unitCost),
       notes: notes.trim() || undefined,
@@ -118,9 +129,10 @@ export function AddPurchaseModal({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-md">
         <DialogHeader>
           <DialogTitle>{editingPurchase ? 'Edit Pembelian' : 'Tambah Pembelian'}</DialogTitle>
+          <DialogDescription className="sr-only">Pilih produk, metode pembayaran, dan kontak untuk transaksi kredit.</DialogDescription>
         </DialogHeader>
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="grid grid-cols-1 gap-4">
@@ -137,24 +149,24 @@ export function AddPurchaseModal({
           </div>
 
           <div className="space-y-2">
-            <Label htmlFor="itemName">Nama Barang</Label>
-            <Input
-              id="itemName"
-              value={itemName}
-              onChange={(e) => setItemName(e.target.value)}
-              placeholder="cth., Tepung, Kardus kemasan"
-              required
-            />
-          </div>
-
-          <div className="space-y-2">
-            <Label htmlFor="productCode">Kode Produk (opsional)</Label>
-            <Input
-              id="productCode"
-              value={productCode}
-              onChange={(e) => setProductCode(e.target.value)}
-              placeholder="cth., PRD-AB12"
-            />
+            <Label htmlFor="productId">Produk</Label>
+            <select id="productId" value={productId} className="h-10 w-full rounded-md border bg-background px-3 text-sm"
+              onChange={event => {
+                const product = products.find(item => item.id === event.target.value);
+                setProductId(product?.id ?? '');
+                setItemName(product?.name ?? '');
+                setUnitCost(product?.buyPrice?.toString() ?? '');
+              }}>
+              <option value="" disabled={!!editingPurchase?.productId}>Pembelian nonstok</option>
+              {products.map(product => <option key={product.id} value={product.id}>
+                {product.name} {product.type === 'jasa' ? '(Jasa)' : ''} {product.code ? '(' + product.code + ')' : ''}
+              </option>)}
+            </select>
+            {!productId && <>
+              <Label htmlFor="itemName">Nama pembelian nonstok</Label>
+              <Input id="itemName" value={itemName} onChange={e => setItemName(e.target.value)} required />
+              <p className="text-xs text-muted-foreground">Pilih produk barang untuk menambah stok. <a href="/products" className="underline">Tambah produk</a></p>
+            </>}
           </div>
 
           <div className="space-y-2">
@@ -190,24 +202,18 @@ export function AddPurchaseModal({
             </Select>
           </div>
 
-          <div className="space-y-2">
-            <Label htmlFor="supplier">Pemasok (opsional)</Label>
-            <Input
-              id="supplier"
-              value={supplier}
-              onChange={(e) => setSupplier(e.target.value)}
-              placeholder="cth., PT Supplier ABC"
-            />
-          </div>
+          <TradeContact kind="supplier" contacts={suppliers} selected={supplierId}
+            credit={settlementType === 'payable'} date={date} dueDate={dueDate}
+            onSelect={setSupplierId} onDeadline={setDueDate} />
 
-          <div className="grid grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-3 items-end gap-4">
             <div className="space-y-2">
               <Label htmlFor="quantity">Jumlah</Label>
               <Input
                 id="quantity"
                 type="number"
                 min="0"
-                step="0.01"
+                step="1"
                 value={quantity}
                 onChange={(e) => setQuantity(e.target.value)}
                 placeholder="0"
@@ -220,7 +226,7 @@ export function AddPurchaseModal({
                 id="unitCost"
                 type="number"
                 min="0"
-                step="0.01"
+                step="1"
                 value={unitCost}
                 onChange={(e) => setUnitCost(e.target.value)}
                 placeholder="0"
@@ -283,7 +289,7 @@ export function AddPurchaseModal({
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
               Batal
             </Button>
-            <Button type="submit" disabled={!canSubmit}>
+            <Button type="submit" disabled={busy || !canSubmit || (settlementType === 'payable' && !supplierId)}>
               {editingPurchase ? 'Simpan Perubahan' : 'Tambah Pembelian'}
             </Button>
           </div>

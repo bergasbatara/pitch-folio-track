@@ -9,18 +9,17 @@ export function useProducts(companyId?: string) {
   const [products, setProducts] = useState<Product[]>([]);
   const { isLoading, isMutating, error, runLoad, runMutate } = useAsyncStatus();
 
-  useEffect(() => {
-    const load = async () => {
-      if (!companyId) return;
-      await runLoad(async () => {
-        const data = await fetchJson<Product[]>(`/companies/${companyId}/products`, {
-          method: 'GET',
-        });
-        setProducts(data.map(hydrateProduct));
+  const refreshProducts = useCallback(async () => {
+    if (!companyId) return;
+    await runLoad(async () => {
+      const data = await fetchJson<Product[]>(`/companies/${companyId}/products`, {
+        method: 'GET',
       });
-    };
-    load();
+      setProducts(data.map(hydrateProduct));
+    }).catch(() => { /* runLoad exposes the error to the page */ });
   }, [companyId, runLoad]);
+
+  useEffect(() => { void refreshProducts(); }, [refreshProducts]);
 
   const addProduct = useCallback(async (data: ProductFormData) => {
     if (!companyId) {
@@ -114,6 +113,7 @@ export function useProducts(companyId?: string) {
 
   return {
     products,
+    refreshProducts,
     isLoading,
     isMutating,
     error,

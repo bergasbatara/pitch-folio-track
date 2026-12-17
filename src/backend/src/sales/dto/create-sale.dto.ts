@@ -1,7 +1,15 @@
 import { Transform } from "class-transformer";
-import { IsIn, IsInt, IsOptional, IsString, Min } from "class-validator";
+import { Matches, IsIn, IsInt, IsOptional, IsString, Min } from "class-validator";
 
 export class CreateSaleDto {
+  @IsOptional()
+  @IsString()
+  customerId?: string | null;
+
+  @IsOptional()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  dueDate?: string;
+
   @Transform(({ value }) => (value === undefined || value === null ? undefined : String(value)))
   @IsOptional()
   @IsString()

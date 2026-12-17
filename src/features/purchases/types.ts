@@ -8,6 +8,9 @@ export interface PurchaseCategory {
 }
 
 export interface Purchase {
+  documentNumber?: string | null;
+  dueDate?: string | null;
+  supplierId?: string | null;
   id: string;
   date: string;
   categoryId: string;
@@ -34,6 +37,8 @@ export interface Purchase {
 }
 
 export interface PurchaseFormData {
+  dueDate?: string;
+  supplierId?: string | null;
   date: string;
   productId?: string | null;
   productCode?: string | null;

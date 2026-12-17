@@ -1,3 +1,5 @@
+import { useProducts } from '@/features/products/hooks/useProducts';
+import { useSuppliers } from '@/features/suppliers/hooks/useSuppliers';
 import { useState } from 'react';
 import { MainLayout } from '@/components/layout/MainLayout';
 import { PurchasesTable } from '../components/PurchasesTable';
@@ -29,6 +31,10 @@ export default function Purchases() {
     isMutating,
     error: purchasesError,
   } = usePurchases(company?.id);
+  const { products, refreshProducts, error: productsError } = useProducts(company?.id);
+  useErrorToast(productsError, 'Gagal memuat produk');
+  const { suppliers, error: contactError } = useSuppliers(company?.id);
+  useErrorToast(contactError, 'Gagal memuat kontak');
   const { taxCodes, error: taxCodesError } = useTaxCodes(company?.id);
   useErrorToast(companyError, 'Gagal memuat perusahaan');
   useErrorToast(purchasesError, 'Gagal memuat pembelian');
@@ -49,11 +55,13 @@ export default function Purchases() {
   const handleAddPurchase = async (data: PurchaseFormData) => {
     if (!company?.id) return;
     await addPurchase(data);
+    void refreshProducts();
   };
 
   const handleUpdatePurchase = async (id: string, updates: Partial<PurchaseFormData>) => {
     if (!company?.id) return;
     await updatePurchase(id, updates);
+    void refreshProducts();
   };
 
   const handleCreateReturn = async (purchase: Purchase) => {
@@ -115,6 +123,8 @@ export default function Purchases() {
           onAddPurchase={handleAddPurchase}
           editingPurchase={editingPurchase}
           onUpdatePurchase={handleUpdatePurchase}
+          suppliers={suppliers} busy={isMutating}
+          products={products}
           taxCodes={taxCodes}
         />
         <TransactionReversalDialog
@@ -140,6 +150,7 @@ export default function Purchases() {
             } else {
               await createPurchaseCancellation(purchaseCorrection.purchase.id);
             }
+            void refreshProducts();
             setPurchaseCorrection(null);
           }}
           isSubmitting={isMutating}

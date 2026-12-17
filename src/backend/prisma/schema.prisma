@@ -46,7 +46,16 @@ model PasswordResetToken {
   @@index([expiresAt])
 }
 
+model DocumentCounter {
+  companyId String
+  prefix String
+  value Int
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  @@id([companyId, prefix])
+}
+
 model Company {
+  documentCounters DocumentCounter[]
   id        String   @id @default(uuid())
   name      String
   address   String?
@@ -112,6 +121,13 @@ model Product {
 }
 
 model Sale {
+  documentNumber String?
+  dueDate DateTime?
+  customerId String?
+  customerRecord Customer? @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  @@unique([companyId, documentNumber])
+  @@index([customerId])
+  customerName String?
   id           String   @id @default(uuid())
   companyId    String
   productId    String
@@ -157,6 +173,12 @@ model PurchaseCategory {
 }
 
 model Purchase {
+  documentNumber String?
+  dueDate DateTime?
+  supplierId String?
+  supplierRecord Supplier? @relation(fields: [supplierId], references: [id], onDelete: SetNull)
+  @@unique([companyId, documentNumber])
+  @@index([supplierId])
   id         String   @id @default(uuid())
   companyId  String
   categoryId String
@@ -261,6 +283,7 @@ model Plan {
 }
 
 model Customer {
+  sales Sale[]
   id        String   @id @default(uuid())
   companyId String
   name      String
@@ -278,6 +301,7 @@ model Customer {
 }
 
 model Supplier {
+  purchases Purchase[]
   id        String   @id @default(uuid())
   companyId String
   name      String

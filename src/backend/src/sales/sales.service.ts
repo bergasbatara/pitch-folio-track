@@ -1,3 +1,4 @@
+import { moveStock, nextDocumentNumber, paymentDeadline, resolveContact } from "../common/trade-document";
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
 import { PrismaService } from "../prisma/prisma.service";
 import { CreateSaleDto } from "./dto/create-sale.dto";
@@ -57,7 +58,7 @@ export class SalesService {
       if (!product) {
         throw new NotFoundException("Product not found");
       }
-      if (product.stock < dto.quantity) {
+      if (product.type !== "jasa" && product.stock < dto.quantity) {
         throw new BadRequestException("Insufficient stock");
       }
       const taxCode = await this.resolveTaxCode(tx, companyId, dto.taxCodeId);
@@ -66,6 +67,9 @@ export class SalesService {
       const taxAmount = this.calculateTaxAmount(subtotalAmount, taxRate);
       const totalPrice = subtotalAmount + taxAmount;
       const settlementType = dto.settlementType ?? "receivable";
+      const contact = await resolveContact(tx, companyId, "customer", dto.customerId, settlementType !== "cash");
+      const dueDate = paymentDeadline(settlementType, effectiveDate, dto.dueDate);
+      const documentNumber = await nextDocumentNumber(tx, companyId, "INV", effectiveDate);
       const sale = await tx.sale.create({
         data: {
           companyId,
@@ -73,6 +77,9 @@ export class SalesService {
           taxCodeId: taxCode?.id,
           status: "posted",
           settlementType,
+          documentNumber, dueDate,
+          customerId: contact?.id,
+          customerName: contact?.name,
           quantity: dto.quantity,
           pricePerUnit: dto.pricePerUnit,
           subtotalAmount,
@@ -86,10 +93,7 @@ export class SalesService {
           taxCode: { select: { name: true } },
         },
       });
-      await tx.product.update({
-        where: { id: product.id },
-        data: { stock: product.stock - dto.quantity },
-      });
+      await moveStock(tx, companyId, product, -dto.quantity);
       await this.syncSaleSettlement(tx, companyId, sale, product.name);
       return { ...sale, productName: product.name, taxCodeName: sale.taxCode?.name ?? null };
     });
@@ -126,6 +130,9 @@ export class SalesService {
       const taxRate = taxCode?.rate ?? 0;
       const taxAmount = this.calculateTaxAmount(subtotalAmount, taxRate);
       const settlementType = dto.settlementType ?? sale.settlementType;
+      const contactId = dto.customerId === undefined ? sale.customerId : dto.customerId;
+      const contact = await resolveContact(tx, companyId, "customer", contactId, settlementType !== "cash");
+      const dueDate = paymentDeadline(settlementType, dto.soldAt ?? sale.soldAt, dto.dueDate ?? sale.dueDate);
 
       if (targetProductId !== sale.productId) {
         const oldProduct = await tx.product.findFirst({
@@ -137,17 +144,8 @@ export class SalesService {
         if (!oldProduct || !newProduct) {
           throw new NotFoundException("Product not found");
         }
-        if (newProduct.stock < quantity) {
-          throw new BadRequestException("Insufficient stock");
-        }
-        await tx.product.update({
-          where: { id: oldProduct.id },
-          data: { stock: oldProduct.stock + sale.quantity },
-        });
-        await tx.product.update({
-          where: { id: newProduct.id },
-          data: { stock: newProduct.stock - quantity },
-        });
+        await moveStock(tx, companyId, oldProduct, sale.quantity);
+        await moveStock(tx, companyId, newProduct, -quantity);
       } else if (quantity !== sale.quantity) {
         const product = await tx.product.findFirst({
           where: { id: sale.productId, companyId },
@@ -156,13 +154,7 @@ export class SalesService {
           throw new NotFoundException("Product not found");
         }
         const delta = quantity - sale.quantity;
-        if (delta > 0 && product.stock < delta) {
-          throw new BadRequestException("Insufficient stock");
-        }
-        await tx.product.update({
-          where: { id: product.id },
-          data: { stock: product.stock - delta },
-        });
+        await moveStock(tx, companyId, product, -delta);
       }
 
       const updated = await tx.sale.update({
@@ -171,6 +163,9 @@ export class SalesService {
           productId: targetProductId,
           taxCodeId: taxCode?.id ?? null,
           settlementType,
+          dueDate,
+          customerId: contact?.id ?? null,
+          customerName: contactId === sale.customerId ? sale.customerName : contact?.name ?? null,
           quantity,
           pricePerUnit,
           subtotalAmount,
@@ -210,10 +205,7 @@ export class SalesService {
         where: { id: sale.productId, companyId },
       });
       if (product) {
-        await tx.product.update({
-          where: { id: product.id },
-          data: { stock: product.stock + sale.quantity },
-        });
+        await moveStock(tx, companyId, product, sale.quantity);
       }
       const receivable = await tx.receivable.findFirst({
         where: { companyId, saleId: sale.id },
@@ -280,10 +272,7 @@ export class SalesService {
         where: { id: sale.productId, companyId },
       });
       if (product) {
-        await tx.product.update({
-          where: { id: product.id },
-          data: { stock: product.stock + sale.quantity },
-        });
+        await moveStock(tx, companyId, product, sale.quantity);
       }
 
       const correction = await tx.sale.create({
@@ -302,6 +291,9 @@ export class SalesService {
           taxAmount: sale.taxAmount,
           totalPrice: sale.totalPrice,
           soldAt: correctionDate,
+          documentNumber: await nextDocumentNumber(tx, companyId, "INV-K", correctionDate),
+          customerId: sale.customerId,
+          customerName: sale.customerName,
         },
         include: {
           product: { select: { name: true } },
@@ -310,8 +302,8 @@ export class SalesService {
       });
 
       const memoPrefix = transactionType === "sale_return"
-        ? `Retur Penjualan #${sale.id}`
-        : `Pembatalan Penjualan #${sale.id}`;
+        ? `Retur Penjualan ${sale.documentNumber ?? "lama"}`
+        : `Pembatalan Penjualan ${sale.documentNumber ?? "lama"}`;
 
       if (sale.settlementType === "cash") {
         await this.createReversalEntries(
@@ -454,7 +446,7 @@ export class SalesService {
         data: {
           companyId,
           date,
-          memo: `${memoPrefix} (${original.id})`,
+          memo: memoPrefix,
           source: reversalSource,
           sourceId: reversalSourceId,
           status: "posted",
@@ -481,6 +473,7 @@ export class SalesService {
     taxAmount: number,
     totalPrice: number,
     soldAt: Date,
+    documentNumber: string | null,
   ) {
     await this.ensureDefaultAccounts(tx, companyId);
     const cashId = await this.getAccountIdByCode(tx, companyId, DEFAULT_ACCOUNT_CODES.cash);
@@ -496,7 +489,7 @@ export class SalesService {
         data: {
           companyId,
           date: soldAt,
-          memo: `Penjualan #${saleId}`,
+          memo: `Penjualan ${documentNumber ?? "lama"}`,
           source: "sale",
           sourceId: saleId,
           status: "posted",
@@ -508,7 +501,7 @@ export class SalesService {
 
     await tx.journalEntry.update({
       where: { id: existing.id },
-      data: { date: soldAt, memo: `Penjualan #${saleId}`, status: "posted" },
+      data: { date: soldAt, memo: `Penjualan ${documentNumber ?? "lama"}`, status: "posted" },
     });
     await tx.journalLine.deleteMany({ where: { entryId: existing.id } });
     await tx.journalLine.createMany({ data: this.buildCashSaleJournalLines(existing.id, cashId, revenueId, taxPayableId, subtotalAmount, taxAmount, totalPrice) });
@@ -518,6 +511,7 @@ export class SalesService {
     tx: Prisma.TransactionClient,
     companyId: string,
     sale: {
+      documentNumber: string | null; dueDate: Date | null; customerName: string | null;
       id: string;
       subtotalAmount: number;
       taxAmount: number;
@@ -546,6 +540,7 @@ export class SalesService {
         sale.taxAmount,
         sale.totalPrice,
         sale.soldAt,
+        sale.documentNumber,
       );
       return;
     }
@@ -576,7 +571,7 @@ export class SalesService {
   private async upsertReceivableForSale(
     tx: Prisma.TransactionClient,
     companyId: string,
-    sale: { id: string; subtotalAmount: number; taxAmount: number; totalPrice: number; soldAt: Date },
+    sale: { documentNumber: string | null; dueDate: Date | null; customerName: string | null; id: string; subtotalAmount: number; taxAmount: number; totalPrice: number; soldAt: Date },
     productName: string,
     existing?: {
       id: string;
@@ -589,14 +584,14 @@ export class SalesService {
     const taxPayableId = await this.getAccountIdByCode(tx, companyId, DEFAULT_ACCOUNT_CODES.taxPayable);
     const cashId = await this.getAccountIdByCode(tx, companyId, DEFAULT_ACCOUNT_CODES.cash);
     const paidAmount = Math.min(existing?.paidAmount ?? 0, sale.totalPrice);
-    const dueDate = sale.soldAt;
-    const description = `Penjualan ${productName}`;
+    const dueDate = sale.dueDate ?? sale.soldAt;
+    const description = ["Penjualan", sale.documentNumber, productName].filter(Boolean).join(" ");
 
     const receivable = existing
       ? await tx.receivable.update({
           where: { id: existing.id },
           data: {
-            customerName: "Pelanggan Umum",
+            customerName: sale.customerName ?? "Pelanggan Umum",
             description,
             amount: sale.totalPrice,
             paidAmount,
@@ -608,7 +603,7 @@ export class SalesService {
           data: {
             companyId,
             saleId: sale.id,
-            customerName: "Pelanggan Umum",
+            customerName: sale.customerName ?? "Pelanggan Umum",
             description,
             amount: sale.totalPrice,
             paidAmount: 0,
@@ -627,7 +622,7 @@ export class SalesService {
           await tx.journalEntry.create({
             data: {
               companyId,
-              date: dueDate,
+              date: sale.soldAt,
               memo: description,
               source: "receivable",
               sourceId: receivable.id,
@@ -640,7 +635,7 @@ export class SalesService {
       await tx.journalEntry.update({
         where: { id: receivableEntry.id },
         data: {
-          date: dueDate,
+          date: sale.soldAt,
           memo: description,
           status: "posted",
         },
@@ -677,7 +672,7 @@ export class SalesService {
           await tx.journalEntry.create({
             data: {
               companyId,
-              date: dueDate,
+              date: sale.soldAt,
               memo: `Pembayaran ${description}`,
               source: "receivable_payment",
               sourceId: receivable.id,
@@ -690,7 +685,7 @@ export class SalesService {
       await tx.journalEntry.update({
         where: { id: paymentEntry.id },
         data: {
-          date: dueDate,
+          date: sale.soldAt,
           memo: `Pembayaran ${description}`,
           status: "posted",
         },

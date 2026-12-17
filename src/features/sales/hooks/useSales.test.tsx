@@ -16,6 +16,7 @@ describe("useSales", () => {
         ok: true,
         json: async () => [
           {
+            status: "posted",
             id: "sale-1",
             productId: "product-1",
             productName: "Vitamin C",
@@ -25,6 +26,7 @@ describe("useSales", () => {
             soldAt: "2026-01-12",
           },
           {
+            status: "posted",
             id: "sale-2",
             productId: "product-2",
             productName: "Paracetamol",
