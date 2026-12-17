@@ -15,7 +15,7 @@ interface Props {
 
 export function LETable({ items, onEdit, onDelete }: Props) {
   if (!items.length) {
-    return <p className="text-center text-muted-foreground py-8">Belum ada data liabilitas atau ekuitas.</p>;
+    return <p className="text-center text-muted-foreground py-8">Belum ada data aset, liabilitas atau ekuitas.</p>;
   }
   return (
     <div className="overflow-x-auto">
@@ -36,7 +36,7 @@ export function LETable({ items, onEdit, onDelete }: Props) {
               <TableCell className="font-medium">{it.accountCode} - {it.accountName}</TableCell>
               <TableCell>
                 <Badge variant={it.type === 'liability' ? 'default' : 'outline'}>
-                  {it.type === 'liability' ? 'Liabilitas' : 'Ekuitas'}
+                  {it.type === 'asset' ? 'Aset' : it.type === 'liability' ? 'Liabilitas' : 'Ekuitas'}
                 </Badge>
               </TableCell>
               <TableCell>{new Date(it.date).toLocaleDateString('id-ID')}</TableCell>

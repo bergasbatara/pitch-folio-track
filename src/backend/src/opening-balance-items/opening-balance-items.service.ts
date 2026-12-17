@@ -4,7 +4,9 @@ import { PrismaService } from "../prisma/prisma.service";
 import { CreateOpeningBalanceItemDto } from "./dto/create-opening-balance-item.dto";
 import { UpdateOpeningBalanceItemDto } from "./dto/update-opening-balance-item.dto";
 
-const PERANTARA_CODE = "3999";
+import { DEFAULT_ACCOUNT_CODES } from "../accounts/accounts.defaults";
+
+const PERANTARA_CODE = DEFAULT_ACCOUNT_CODES.openingBalanceSuspense;
 const PERANTARA_NAME = "Saldo Awal Sementara";
 const JOURNAL_SOURCE = "opening_balance_item_le";
 
@@ -26,9 +28,10 @@ export class OpeningBalanceItemsService {
   async create(userId: string, companyId: string, dto: CreateOpeningBalanceItemDto) {
     await this.assertOwner(userId, companyId);
     const asOfDate = dto.asOfDate ?? new Date();
-    const memo = dto.memo?.trim() || (dto.kind === "liability" ? "Saldo Awal Liabilitas" : "Saldo Awal Ekuitas");
+    const memo = dto.memo?.trim() || this.defaultMemo(dto.kind);
 
     return this.prisma.$transaction(async (tx) => {
+      await this.assertOpen(tx, companyId, asOfDate);
       const account = await this.getAccount(tx, companyId, dto.accountId);
       this.assertKindMatchesAccount(dto.kind, account.type);
       const perantara = await this.ensurePerantaraAccount(tx, companyId);
@@ -56,10 +59,7 @@ export class OpeningBalanceItemsService {
       });
 
       await tx.journalLine.createMany({
-        data: [
-          { entryId: entry.id, accountId: perantara.id, debit: dto.amount, credit: 0, memo: "Penyeimbang Saldo Awal" },
-          { entryId: entry.id, accountId: dto.accountId, debit: 0, credit: dto.amount, memo: dto.memo?.trim() || "" },
-        ],
+        data: this.lines(entry.id, account, perantara.id, dto.amount, memo),
       });
 
       return tx.openingBalanceItem.update({
@@ -90,11 +90,12 @@ export class OpeningBalanceItemsService {
       const nextKind = (dto.kind ?? existing.kind) as string;
       const nextAccountId = dto.accountId ?? existing.accountId;
       const nextAsOfDate = dto.asOfDate ?? existing.asOfDate;
+      await this.assertOpen(tx, companyId, existing.asOfDate, nextAsOfDate);
       const nextAmount = dto.amount ?? existing.amount;
       const nextMemo =
         dto.memo !== undefined
           ? dto.memo.trim()
-          : existing.memo ?? (nextKind === "liability" ? "Saldo Awal Liabilitas" : "Saldo Awal Ekuitas");
+          : existing.memo ?? this.defaultMemo(nextKind);
 
       const account = await this.getAccount(tx, companyId, nextAccountId);
       this.assertKindMatchesAccount(nextKind, account.type);
@@ -126,10 +127,7 @@ export class OpeningBalanceItemsService {
           },
         });
         await tx.journalLine.createMany({
-          data: [
-            { entryId: entry.id, accountId: perantara.id, debit: nextAmount, credit: 0, memo: "Penyeimbang Saldo Awal" },
-            { entryId: entry.id, accountId: nextAccountId, debit: 0, credit: nextAmount, memo: dto.memo?.trim() || "" },
-          ],
+          data: this.lines(entry.id, account, perantara.id, nextAmount, nextMemo),
         });
         return tx.openingBalanceItem.update({
           where: { id: existing.id },
@@ -144,10 +142,7 @@ export class OpeningBalanceItemsService {
       });
       await tx.journalLine.deleteMany({ where: { entryId: journalEntryId } });
       await tx.journalLine.createMany({
-        data: [
-          { entryId: journalEntryId, accountId: perantara.id, debit: nextAmount, credit: 0, memo: "Penyeimbang Saldo Awal" },
-          { entryId: journalEntryId, accountId: nextAccountId, debit: 0, credit: nextAmount, memo: dto.memo?.trim() || "" },
-        ],
+        data: this.lines(journalEntryId, account, perantara.id, nextAmount, nextMemo),
       });
 
       return updatedItem;
@@ -159,6 +154,7 @@ export class OpeningBalanceItemsService {
     if (!item) throw new NotFoundException("Opening balance item not found");
 
     await this.prisma.$transaction(async (tx) => {
+      await this.assertOpen(tx, companyId, item.asOfDate);
       if (item.journalEntryId) {
         await tx.journalEntry.delete({ where: { id: item.journalEntryId } });
       }
@@ -171,23 +167,45 @@ export class OpeningBalanceItemsService {
   private async getAccount(tx: Prisma.TransactionClient, companyId: string, accountId: string) {
     const account = await tx.account.findFirst({
       where: { id: accountId, companyId },
-      select: { id: true, code: true, name: true, type: true },
+      select: { id: true, code: true, name: true, type: true, normalBalance: true },
     });
     if (!account) throw new BadRequestException("Account not found");
+    if (account.code === PERANTARA_CODE) throw new BadRequestException("3999 adalah akun penyeimbang otomatis");
     return account;
   }
 
+  private defaultMemo(kind: string) {
+    return "Saldo Awal " + (kind === "asset" ? "Aset" : kind === "equity" ? "Ekuitas" : "Liabilitas");
+  }
+
+  private async assertOpen(tx: Prisma.TransactionClient, companyId: string, ...dates: Date[]) {
+    const company = await tx.company.findUniqueOrThrow({ where: { id: companyId }, select: { closedThrough: true } });
+    if (!company.closedThrough) return;
+    const end = new Date(company.closedThrough);
+    end.setHours(23, 59, 59, 999);
+    if (dates.some(date => date <= end)) throw new BadRequestException("Periode akuntansi sudah ditutup");
+  }
+
+  private lines(entryId: string, account: { id: string; normalBalance: string }, suspenseId: string, amount: number, memo: string) {
+    const debit = account.normalBalance === "debit" ? amount : 0;
+    const credit = amount - debit;
+    return [
+      { entryId, accountId: suspenseId, debit: credit, credit: debit, memo: "Penyeimbang Saldo Awal" },
+      { entryId, accountId: account.id, debit, credit, memo },
+    ];
+  }
+
   private assertKindMatchesAccount(kind: string, accountType: string) {
-    if (kind === "liability" && accountType !== "liability") {
-      throw new BadRequestException("Selected account is not a liability account");
-    }
-    if (kind === "equity" && accountType !== "equity") {
-      throw new BadRequestException("Selected account is not an equity account");
+    if (kind !== accountType || !["asset", "liability", "equity"].includes(kind)) {
+      throw new BadRequestException("Jenis saldo awal tidak sesuai dengan akun");
     }
   }
 
   private async ensurePerantaraAccount(tx: Prisma.TransactionClient, companyId: string) {
     const existing = await tx.account.findFirst({ where: { companyId, code: PERANTARA_CODE } });
+    if (existing && (existing.type !== "equity" || !existing.isSystem)) {
+      throw new BadRequestException("Periksa pemetaan akun sistem 3999");
+    }
     if (existing) return existing;
     return tx.account.create({
       data: {

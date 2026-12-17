@@ -52,7 +52,7 @@ export function AccountModal({ isOpen, onClose, onSubmit, account }: AccountModa
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="space-y-2">
             <Label>Kode</Label>
-            <Input value={form.code} onChange={(e) => setForm({ ...form, code: e.target.value })} placeholder="cth. 1001" required className="bg-background border-border" />
+            <Input disabled={account?.isSystem} value={form.code} onChange={(e) => setForm({ ...form, code: e.target.value })} placeholder="cth. 1001" required className="bg-background border-border" />
           </div>
           <div className="space-y-2">
             <Label>Nama</Label>
@@ -60,14 +60,14 @@ export function AccountModal({ isOpen, onClose, onSubmit, account }: AccountModa
           </div>
           <div className="space-y-2">
             <Label>Tipe</Label>
-            <Select value={form.type} onValueChange={(v) => setForm({ ...form, type: v })}>
+            <Select disabled={account?.isSystem} value={form.type} onValueChange={(v) => setForm({ ...form, type: v })}>
               <SelectTrigger className="bg-background border-border"><SelectValue /></SelectTrigger>
               <SelectContent>{TYPES.map((t) => <SelectItem key={t.value} value={t.value}>{t.label}</SelectItem>)}</SelectContent>
             </Select>
           </div>
           <div className="space-y-2">
             <Label>Saldo Normal</Label>
-            <Select value={form.normalBalance} onValueChange={(v) => setForm({ ...form, normalBalance: v })}>
+            <Select disabled={account?.isSystem} value={form.normalBalance} onValueChange={(v) => setForm({ ...form, normalBalance: v })}>
               <SelectTrigger className="bg-background border-border"><SelectValue /></SelectTrigger>
               <SelectContent>{BALANCES.map((b) => <SelectItem key={b.value} value={b.value}>{b.label}</SelectItem>)}</SelectContent>
             </Select>

@@ -4,7 +4,7 @@ import { withCsrf } from '@/shared/lib/csrf';
 
 const API_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:3000';
 
-export type OpeningBalanceKind = 'liability' | 'equity';
+export type OpeningBalanceKind = 'asset' | 'liability' | 'equity';
 
 export interface OpeningBalanceItem {
   id: string;

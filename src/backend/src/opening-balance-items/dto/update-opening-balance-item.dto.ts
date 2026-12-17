@@ -1,7 +1,7 @@
 import { Transform, Type } from "class-transformer";
 import { IsDate, IsIn, IsInt, IsOptional, IsPositive, IsString, IsUUID } from "class-validator";
 
-const KIND_VALUES = ["liability", "equity"] as const;
+const KIND_VALUES = ["asset", "liability", "equity"] as const;
 
 export class UpdateOpeningBalanceItemDto {
   @Transform(({ value }) => String(value ?? "").trim())

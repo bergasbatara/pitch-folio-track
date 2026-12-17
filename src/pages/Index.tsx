@@ -1,3 +1,4 @@
+import { useDashboardLedger } from '@/features/dashboard/useDashboardLedger';
 import { MainLayout } from '@/components/layout/MainLayout';
 import { useSales } from '@/features/sales';
 import { useCompanyProfile } from '@/features/onboarding';
@@ -21,6 +22,7 @@ import { RefreshCw } from 'lucide-react';
 
 export default function Index() {
   const { company } = useCompanyProfile();
+  const ledger = useDashboardLedger(company?.id);
   const { sales } = useSales(company?.id);
   const { purchases } = usePurchases(company?.id);
   const { categories } = usePurchaseCategories(company?.id);
@@ -86,8 +88,8 @@ export default function Index() {
 
         <TabsContent value="ringkasan" className="mt-6">
           <div className="flex items-center gap-2 text-sm text-muted-foreground mb-6">
-            <span>Baru saja diperbarui.</span>
-            <button className="text-primary hover:underline flex items-center gap-1">
+            <span role="status">{ledger.isError ? 'Gagal memuat saldo jurnal.' : ledger.isFetching ? 'Memuat saldo jurnal…' : 'Saldo berdasarkan jurnal terposting.'}</span>
+            <button onClick={() => window.location.reload()} className="text-primary hover:underline flex items-center gap-1">
               <RefreshCw className="h-3 w-3" />
               Perbarui ringkasan
             </button>
@@ -95,13 +97,13 @@ export default function Index() {
 
           {/* Row 1: Cash Flow + Receivables Sales */}
           <div className="grid gap-6 lg:grid-cols-3 mb-6">
-            <CashFlowChart sales={salesData} purchases={purchasesData} />
+            {ledger.data && <CashFlowChart months={ledger.data.months} />}
             <ReceivablesChart receivables={receivablesData} />
           </div>
 
           {/* Row 2: Accounts Table + Business Receivables + Payables */}
           <div className="grid gap-6 lg:grid-cols-3 mb-6">
-            <AccountsTable sales={salesData} purchases={purchasesData} receivables={receivablesData} />
+            {ledger.data && <AccountsTable accounts={ledger.data.accounts} />}
             <BusinessReceivablesChart receivables={receivablesData} />
             <BusinessPayablesChart payables={payablesData} />
           </div>
@@ -114,7 +116,7 @@ export default function Index() {
 
           {/* Row 4: Cash + Top Products */}
           <div className="grid gap-6 lg:grid-cols-2 mb-6">
-            <CashChart sales={salesData} purchases={purchasesData} />
+            {ledger.data && <CashChart months={ledger.data.months} />}
             <TopSellingProducts sales={salesData} />
           </div>
         </TabsContent>

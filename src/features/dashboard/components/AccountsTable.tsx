@@ -1,88 +1,25 @@
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { MoreVertical } from 'lucide-react';
-import { Button } from '@/components/ui/button';
-import { useMemo } from 'react';
+import type { AssetBalance } from '../useDashboardLedger';
 
-interface AccountsTableProps {
-  sales: Array<{ date: string; total: number }>;
-  purchases: Array<{ date: string; total: number }>;
-  receivables: Array<{ amount: number; status: string }>;
-}
+const currency = new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', minimumFractionDigits: 0 });
 
-export function AccountsTable({ sales, purchases, receivables }: AccountsTableProps) {
-  const formatCurrency = (value: number) => `Rp. ${value.toLocaleString('id-ID', { minimumFractionDigits: 2 })}`;
-
-  const accounts = useMemo(() => {
-    const now = new Date();
-    const currentMonth = now.getMonth();
-    const currentYear = now.getFullYear();
-    
-    const totalSales = sales.reduce((sum, s) => sum + s.total, 0);
-    const totalPurchases = purchases.reduce((sum, p) => sum + p.total, 0);
-    const totalReceivables = receivables.filter(r => r.status === 'pending').reduce((sum, r) => sum + r.amount, 0);
-    
-    const monthlySales = sales
-      .filter(s => {
-        const date = new Date(s.date);
-        return date.getMonth() === currentMonth && date.getFullYear() === currentYear;
-      })
-      .reduce((sum, s) => sum + s.total, 0);
-    
-    const monthlyPurchases = purchases
-      .filter(p => {
-        const date = new Date(p.date);
-        return date.getMonth() === currentMonth && date.getFullYear() === currentYear;
-      })
-      .reduce((sum, p) => sum + p.total, 0);
-    
-    const kas = totalSales - totalPurchases;
-    
-    return [
-      { code: '1-10001', name: 'Kas', thisMonth: kas > 0 ? kas : 0, thisYear: kas > 0 ? kas : 0 },
-      { code: '1-10002', name: 'Rekening Bank', thisMonth: 0, thisYear: 0 },
-      { code: '1-10003', name: 'Kas di Mesin Kasir', thisMonth: 0, thisYear: 0 },
-      { code: '1-10004', name: 'Giro', thisMonth: 0, thisYear: 0 },
-      { code: '1-10100', name: 'Piutang Usaha', thisMonth: totalReceivables, thisYear: totalReceivables },
-    ];
-  }, [sales, purchases, receivables]);
-
+export function AccountsTable({ accounts }: { accounts: AssetBalance[] }) {
   return (
     <Card>
-      <CardHeader className="flex flex-row items-center justify-between pb-2">
-        <CardTitle className="text-base font-medium">Daftar Akun Terpantau</CardTitle>
-        <Button variant="ghost" size="icon" className="h-8 w-8">
-          <MoreVertical className="h-4 w-4" />
-        </Button>
-      </CardHeader>
-      <CardContent>
-        <div className="overflow-x-auto">
-          <table className="w-full">
-            <thead>
-              <tr className="border-b border-border">
-                <th className="py-3 text-left text-sm font-medium text-foreground">Akun</th>
-                <th className="py-3 text-right text-sm font-medium text-foreground">Bulan Ini</th>
-                <th className="py-3 text-right text-sm font-medium text-foreground">Tahun Ini</th>
+      <CardHeader><CardTitle className="text-base font-medium">Saldo Akun Aset</CardTitle></CardHeader>
+      <CardContent className="max-h-72 overflow-auto">
+        <table className="w-full text-sm">
+          <thead><tr><th className="text-left">Akun</th><th className="text-right">Saldo Neto</th></tr></thead>
+          <tbody>
+            {accounts.map(account => (
+              <tr key={account.code} className="border-t">
+                <td className="py-3"><a className="text-primary hover:underline" href="/akun">({account.code}) {account.name}</a></td>
+                <td className="text-right">{currency.format(account.balance)}</td>
               </tr>
-            </thead>
-            <tbody>
-              {accounts.map((account) => (
-                <tr key={account.code} className="border-b border-border/50 last:border-0">
-                  <td className="py-3">
-                    <span className="text-sm text-primary hover:underline cursor-pointer">
-                      ({account.code}) {account.name}
-                    </span>
-                  </td>
-                  <td className="py-3 text-right text-sm text-foreground">
-                    {formatCurrency(account.thisMonth)}
-                  </td>
-                  <td className="py-3 text-right text-sm text-foreground">
-                    {formatCurrency(account.thisYear)}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+            ))}
+            {!accounts.length && <tr><td colSpan={2} className="py-3">Belum ada jurnal aset.</td></tr>}
+          </tbody>
+        </table>
       </CardContent>
     </Card>
   );

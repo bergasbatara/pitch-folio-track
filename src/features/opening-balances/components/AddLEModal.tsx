@@ -6,7 +6,7 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import type { Account } from '@/features/accounts/types';
 
-export type LEType = 'liability' | 'equity';
+export type LEType = 'asset' | 'liability' | 'equity';
 
 export interface LEFormData {
   type: LEType;
@@ -79,7 +79,7 @@ export function AddLEModal({ isOpen, onClose, onSubmit, editingItem, accounts, p
       <DialogContent className="sm:max-w-[500px] bg-card border-border">
         <DialogHeader>
           <DialogTitle className="text-foreground">
-            {editingItem ? 'Edit Liabilitas / Ekuitas' : 'Tambah Liabilitas / Ekuitas'}
+            {editingItem ? 'Edit Saldo Awal' : 'Tambah Saldo Awal'}
           </DialogTitle>
         </DialogHeader>
         <form onSubmit={handleSubmit} className="space-y-4">
@@ -91,6 +91,7 @@ export function AddLEModal({ isOpen, onClose, onSubmit, editingItem, accounts, p
             >
               <SelectTrigger className="bg-background border-border"><SelectValue /></SelectTrigger>
               <SelectContent className="bg-card border-border z-50">
+                <SelectItem value="asset">Aset</SelectItem>
                 <SelectItem value="liability">Liabilitas</SelectItem>
                 <SelectItem value="equity">Ekuitas</SelectItem>
               </SelectContent>
@@ -104,7 +105,7 @@ export function AddLEModal({ isOpen, onClose, onSubmit, editingItem, accounts, p
                 <SelectValue
                   placeholder={
                     filteredAccounts.length === 0
-                      ? `Belum ada akun ${form.type === 'liability' ? 'liabilitas' : 'ekuitas'}`
+                      ? `Belum ada akun ${form.type === 'asset' ? 'aset' : form.type === 'liability' ? 'liabilitas' : 'ekuitas'}`
                       : 'Pilih akun'
                   }
                 />

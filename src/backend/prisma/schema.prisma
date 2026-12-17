@@ -378,6 +378,7 @@ enum PurchaseTransactionType {
 }
 
 enum OpeningBalanceKind {
+  asset
   liability
   equity
 }

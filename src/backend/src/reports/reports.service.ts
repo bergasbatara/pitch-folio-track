@@ -47,8 +47,8 @@ export class ReportsService {
     const name = account.name.toLowerCase();
     return account.type === "asset" && (
       account.code === DEFAULT_ACCOUNT_CODES.cash ||
-      name.includes("kas") ||
-      name.includes("bank")
+      account.code === DEFAULT_ACCOUNT_CODES.bank ||
+      /^(kas|bank|rekening bank|giro)\b/.test(name.trim())
     );
   }
 
@@ -99,6 +99,50 @@ export class ReportsService {
     const end = new Date(target);
     end.setUTCHours(23, 59, 59, 999);
     return this.buildBalanceSnapshot(companyId, end);
+  }
+
+  async getDashboardLedger(userId: string, companyId: string, asOf: string) {
+    await this.assertMember(userId, companyId);
+    const end = this.parseDate(asOf);
+    end.setUTCHours(23, 59, 59, 999);
+    const months = Array.from({ length: 12 }, (_, i) => ({
+      month: new Date(Date.UTC(end.getUTCFullYear(), end.getUTCMonth() - 11 + i, 1)).toISOString().slice(0, 7),
+      masuk: 0, keluar: 0, bersih: 0, balance: 0,
+    }));
+    const lines = await this.prisma.journalLine.findMany({
+      where: { entry: { companyId, status: "posted", date: { lte: end } }, account: { companyId, type: "asset" } },
+      select: {
+        debit: true, credit: true, entryId: true,
+        entry: { select: { date: true } },
+        account: { select: { id: true, code: true, name: true, type: true } },
+      },
+    });
+    const accounts = new Map<string, { code: string; name: string; balance: number }>();
+    const movements = new Map<string, { month: string; amount: number }>();
+    for (const { account, debit, credit, entry, entryId } of lines) {
+      const amount = Number(debit) - Number(credit);
+      const row = accounts.get(account.id) ?? { code: account.code, name: account.name, balance: 0 };
+      row.balance += amount;
+      accounts.set(account.id, row);
+      if (!this.isCashLikeAccount(account)) continue;
+      // Net transfers between cash accounts within the same journal entry.
+      const movement = movements.get(entryId) ?? { month: entry.date.toISOString().slice(0, 7), amount: 0 };
+      movement.amount += amount;
+      movements.set(entryId, movement);
+    }
+    let balance = 0;
+    for (const movement of movements.values()) {
+      const bucket = months.find(item => item.month === movement.month);
+      if (!bucket) balance += movement.amount;
+      else if (movement.amount > 0) bucket.masuk += movement.amount;
+      else bucket.keluar -= movement.amount;
+    }
+    for (const month of months) {
+      month.bersih = month.masuk - month.keluar;
+      balance += month.bersih;
+      month.balance = balance;
+    }
+    return { months, accounts: [...accounts.values()].sort((a, b) => a.code.localeCompare(b.code)) };
   }
 
   async getFinancialRatios(
@@ -256,7 +300,7 @@ export class ReportsService {
 
       if (totalsByType[account.type] !== undefined) {
         totalsByType[account.type] +=
-          account.normalBalance === "credit" ? credit - debit : debit - credit;
+          ["equity", "liability", "revenue"].includes(account.type) ? credit - debit : debit - credit;
       }
 
       if (this.isCashLikeAccount(account)) {
@@ -345,7 +389,7 @@ export class ReportsService {
 
       if (totalsByType[account.type] !== undefined) {
         totalsByType[account.type] +=
-          account.normalBalance === "credit" ? credit - debit : debit - credit;
+          ["equity", "liability", "revenue"].includes(account.type) ? credit - debit : debit - credit;
       }
     }
 
@@ -365,85 +409,36 @@ export class ReportsService {
   }
 
   private buildBalanceCategories(accounts: AccountSummary[], currentEarnings: number): BalanceCategories {
-    const lower = (value: string) => value.toLowerCase();
-    const hasName = (acc: AccountSummary, keywords: string[]) =>
-      keywords.some((kw) => lower(acc.name).includes(kw));
-    const hasPrefix = (acc: AccountSummary, prefixes: string[]) =>
-      prefixes.some((prefix) => acc.code.startsWith(prefix));
-    const sum = (items: AccountSummary[]) => items.reduce((total, acc) => total + (acc.net ?? 0), 0);
-
-    const cash = sum(accounts.filter((acc) => this.isCashLikeAccount(acc)));
-    const receivable = sum(accounts.filter((acc) =>
-      acc.code === DEFAULT_ACCOUNT_CODES.receivable || hasName(acc, ["piutang"])
-    ));
-    const inventory = sum(accounts.filter((acc) =>
-      acc.code === DEFAULT_ACCOUNT_CODES.inventory || hasPrefix(acc, ["12"]) || hasName(acc, ["persediaan"])
-    ));
-    const fixedAssetsGross = sum(accounts.filter((acc) =>
-      acc.code === DEFAULT_ACCOUNT_CODES.fixedAsset || hasPrefix(acc, ["13"]) || hasName(acc, ["aset tetap", "peralatan"])
-    ));
-    const accumulatedDepreciation = sum(accounts.filter((acc) =>
-      acc.code === DEFAULT_ACCOUNT_CODES.accumulatedDepreciation || hasPrefix(acc, ["14"]) || hasName(acc, ["akumulasi penyusutan"])
-    ));
-    const isPrepaidTax = (acc: AccountSummary) => acc.type === "asset" && hasName(acc, ["pajak dibayar dimuka"]);
-    const prepaid = sum(accounts.filter((acc) =>
-      acc.type === "asset" && !isPrepaidTax(acc) &&
-      (hasPrefix(acc, ["15"]) || hasName(acc, ["dibayar dimuka", "prepaid"]))
-    ));
-    const prepaidTax = sum(accounts.filter(isPrepaidTax));
-
-    const assetAccounts = accounts.filter((acc) => acc.type === "asset");
-    const excludedAssetIds = new Set(
-      accounts
-        .filter((acc) =>
-          this.isCashLikeAccount(acc) ||
-          acc.code === DEFAULT_ACCOUNT_CODES.receivable ||
-          acc.code === DEFAULT_ACCOUNT_CODES.inventory ||
-          acc.code === DEFAULT_ACCOUNT_CODES.fixedAsset ||
-          acc.code === DEFAULT_ACCOUNT_CODES.accumulatedDepreciation ||
-          hasPrefix(acc, ["12", "13", "14", "15"]) ||
-          hasName(acc, ["kas", "bank", "piutang", "persediaan", "aset tetap", "peralatan", "akumulasi penyusutan", "dibayar dimuka", "prepaid"])
-        )
-        .map((acc) => acc.id),
-    );
-
-    const otherCurrentAssets = sum(assetAccounts.filter((acc) => !excludedAssetIds.has(acc.id) && !hasPrefix(acc, ["13", "14"])));
-
-    const payableAccounts = accounts.filter(
-      (acc) =>
-        acc.type === "liability" &&
-        (acc.code === DEFAULT_ACCOUNT_CODES.payable || hasName(acc, ["utang usaha", "hutang usaha"])),
-    );
-    const payables = sum(payableAccounts);
-    const payableIds = new Set(payableAccounts.map((acc) => acc.id));
-    const bankDebtShortAccounts = accounts.filter((acc) =>
-      hasName(acc, ["utang bank", "pinjaman bank"]) && (hasPrefix(acc, ["21", "22"]) || hasName(acc, ["jangka pendek"]))
-    );
-    const bankDebtShort = sum(bankDebtShortAccounts);
-    const currentLiabilityIds = new Set(bankDebtShortAccounts.map((acc) => acc.id));
-    const otherCurrentLiabilities = sum(accounts.filter((acc) =>
-      acc.type === "liability" &&
-      (hasPrefix(acc, ["20", "21", "22"]) || hasName(acc, ["jangka pendek"])) &&
-      !payableIds.has(acc.id) &&
-      !currentLiabilityIds.has(acc.id)
-    ));
-    const bankDebtLong = sum(accounts.filter((acc) =>
-      hasName(acc, ["utang bank", "pinjaman bank"]) && (hasPrefix(acc, ["23", "24"]) || hasName(acc, ["jangka panjang"]))
-    ));
-    const financingDebt = sum(accounts.filter((acc) =>
-      hasName(acc, ["pembiayaan", "leasing"]) &&
-      (hasPrefix(acc, ["23", "24"]) || hasName(acc, ["jangka panjang"]))
-    ));
-
-    const isEquityCapital = (acc: AccountSummary) =>
-      acc.type === "equity" && (hasName(acc, ["modal", "saham"]) || hasPrefix(acc, ["30"]));
-    const equityCapital = sum(accounts.filter(isEquityCapital));
-    const retainedEarnings =
-      sum(accounts.filter((acc) =>
-        acc.type === "equity" &&
-        acc.code !== DEFAULT_ACCOUNT_CODES.openingBalanceSuspense &&
-        !isEquityCapital(acc)
-      )) + currentEarnings;
+    let cash = 0, receivable = 0, inventory = 0, prepaid = 0, prepaidTax = 0, otherCurrentAssets = 0;
+    let fixedAssetsGross = 0, accumulatedDepreciation = 0;
+    let payables = 0, bankDebtShort = 0, otherCurrentLiabilities = 0, bankDebtLong = 0, financingDebt = 0;
+    let equityCapital = 0, retainedEarnings = currentEarnings;
+    for (const account of accounts) {
+      const { code, type, debit, credit } = account;
+      const name = account.name.toLowerCase();
+      const value = debit - credit;
+      if (type === "asset") {
+        if (this.isCashLikeAccount(account)) cash += value;
+        else if (code === DEFAULT_ACCOUNT_CODES.receivable || /piutang/.test(name)) receivable += value;
+        else if (code.startsWith("14") || /akumulasi penyusutan/.test(name)) accumulatedDepreciation -= value;
+        else if (code.startsWith("12") || /persediaan/.test(name)) inventory += value;
+        else if (code.startsWith("13") || /aset tetap|peralatan/.test(name)) fixedAssetsGross += value;
+        else if (/pajak dibayar di *muka/.test(name)) prepaidTax += value;
+        else if (code.startsWith("15") || /dibayar di *muka|prepaid/.test(name)) prepaid += value;
+        else otherCurrentAssets += value;
+      } else if (type === "liability") {
+        const bank = /utang bank|pinjaman bank/.test(name);
+        const longTerm = /jangka panjang/.test(name) || (/^2[3-9]/.test(code) && !/jangka pendek/.test(name));
+        if (code === DEFAULT_ACCOUNT_CODES.payable || /utang usaha/.test(name)) payables -= value;
+        else if (longTerm && bank) bankDebtLong -= value;
+        else if (longTerm) financingDebt -= value;
+        else if (bank) bankDebtShort -= value;
+        else otherCurrentLiabilities -= value;
+      } else if (type === "equity" && code !== DEFAULT_ACCOUNT_CODES.openingBalanceSuspense) {
+        if (code.startsWith("30") || /modal|saham/.test(name)) equityCapital -= value;
+        else retainedEarnings -= value;
+      }
+    }
 
     const fixedAssetsNet = fixedAssetsGross - accumulatedDepreciation;
     const totalCurrentAssets = cash + receivable + inventory + prepaid + prepaidTax + otherCurrentAssets;

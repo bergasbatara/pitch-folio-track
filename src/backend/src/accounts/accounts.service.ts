@@ -30,6 +30,7 @@ export class AccountsService {
 
   async createAccount(userId: string, companyId: string, dto: CreateAccountDto) {
     await this.assertOwner(userId, companyId);
+    this.assertCustomCode(dto.code);
     try {
       return await this.prisma.account.create({
         data: {
@@ -57,6 +58,12 @@ export class AccountsService {
     if (!existing) {
       throw new NotFoundException("Account not found");
     }
+    if (dto.code && dto.code.trim() !== existing.code) this.assertCustomCode(dto.code);
+    if (existing.isSystem && (
+      (dto.code !== undefined && dto.code.trim() !== existing.code) ||
+      (dto.type !== undefined && dto.type !== existing.type) ||
+      (dto.normalBalance !== undefined && dto.normalBalance !== existing.normalBalance)
+    )) throw new BadRequestException("Pemetaan akun sistem tidak dapat diubah");
     try {
       return await this.prisma.account.update({
         where: { id: accountId },
@@ -83,12 +90,19 @@ export class AccountsService {
     if (!existing) {
       throw new NotFoundException("Account not found");
     }
+    if (existing.isSystem) throw new BadRequestException("Akun sistem tidak dapat dihapus");
     const used = await this.prisma.journalLine.count({ where: { accountId } });
     if (used > 0) {
       throw new BadRequestException("Account is used in journal entries");
     }
     await this.prisma.account.delete({ where: { id: accountId } });
     return { success: true };
+  }
+
+  private assertCustomCode(code: string) {
+    if (DEFAULT_ACCOUNTS.some(account => account.code === code.trim())) {
+      throw new ConflictException("Kode akun dicadangkan untuk akun sistem");
+    }
   }
 
   private async ensureDefaults(companyId: string) {

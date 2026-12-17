@@ -12,6 +12,41 @@ describe("ReportsService", () => {
     return { service, prisma };
   };
 
+  it("clears suspense only when the matching opening asset is posted", async () => {
+    const { service, prisma } = makeService();
+    prisma.companyMember.findUnique.mockResolvedValue({ role: "owner" });
+    const suspense = { id: "s", code: "3999", type: "equity", name: "Saldo Awal Sementara", normalBalance: "debit" };
+    const value = 10_000_000;
+    prisma.journalLine.findMany.mockResolvedValue([
+      { debit: value, credit: 0, account: suspense },
+      { debit: 0, credit: value, account: { ...suspense, id: "e", code: "3001", name: "Modal", normalBalance: "credit" } },
+      { debit: 0, credit: value, account: suspense },
+      { debit: value, credit: 0, account: { ...suspense, id: "a", code: "1002", type: "asset", name: "BCA" } },
+      { debit: 50, credit: 0, account: { ...suspense, id: "i", code: "1205", type: "asset", name: "Persediaan Peralatan" } },
+      { debit: 0, credit: 50, account: { ...suspense, id: "l", code: "2900", type: "liability", name: "Utang Lainnya", normalBalance: "credit" } },
+    ]);
+    expect(await service.getBalanceSnapshot("u", "c", "2026-12-16")).toMatchObject({
+      openingBalanceSuspense: 0,
+      categories: { totalAssets: value + 50, cash: value, totalLiabilities: 50, totalEquity: value, fixedAssetsGross: 0 },
+    });
+  });
+
+  it("carries cash forward, nets transfers and keeps credit sales out of cash", async () => {
+    const { service, prisma } = makeService();
+    prisma.companyMember.findUnique.mockResolvedValue({ role: "owner" });
+    const line = (entryId: string, code: string, amount: number, date = "2026-12-01") => ({
+      entryId, account: { id: code, code, type: "asset", name: code },
+      entry: { date: new Date(date) }, debit: Math.max(amount, 0), credit: Math.max(-amount, 0),
+    });
+    prisma.journalLine.findMany.mockResolvedValue([
+      line("opening", "1001", 100, "2024-01-01"), line("transfer", "1001", -30),
+      line("transfer", "1002", 30), line("credit", "1101", 150), line("payment", "1001", -120),
+    ]);
+    const result = await service.getDashboardLedger("u", "c", "2026-12-16");
+    expect(result.months[11]).toMatchObject({ masuk: 0, keluar: 120, balance: -20 });
+    expect(prisma.journalLine.findMany.mock.calls[0][0].where.entry).toMatchObject({ companyId: "c", status: "posted" });
+  });
+
   it("builds a daily statement summary from posted journal lines", async () => {
     const { service, prisma } = makeService();
     prisma.companyMember.findUnique.mockResolvedValue({ role: "owner" });

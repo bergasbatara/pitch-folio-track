@@ -24,7 +24,7 @@ export default function OpeningBalances() {
   const { toast } = useToast();
   useErrorToast(companyError, 'Gagal memuat perusahaan');
   useErrorToast(accountsError, 'Gagal memuat akun');
-  useErrorToast(itemsError, 'Gagal memuat liabilitas & ekuitas');
+  useErrorToast(itemsError, 'Gagal memuat saldo awal');
 
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editing, setEditing] = useState<LEItem | null>(null);
@@ -44,9 +44,16 @@ export default function OpeningBalances() {
     [dbItems],
   );
 
-  const totalLiability = items.filter((i) => i.type === 'liability').reduce((s, i) => s + i.amount, 0);
-  const totalEquity = items.filter((i) => i.type === 'equity').reduce((s, i) => s + i.amount, 0);
-  const grandTotal = totalLiability + totalEquity;
+  const signed = items.map(item => {
+    const account = accounts.find(a => a.id === item.accountId);
+    const debit = account ? account.normalBalance === 'debit' : item.type === 'asset';
+    return { ...item, value: debit ? item.amount : -item.amount };
+  });
+  const total = (kind: LEItem['type']) => signed.reduce((sum, item) => sum + (item.type === kind ? item.value : 0), 0);
+  const assets = total('asset');
+  const totalLiability = -total('liability') || 0;
+  const totalEquity = -total('equity') || 0;
+  const difference = assets - totalLiability - totalEquity;
 
   const handleSubmit = async (data: LEFormData) => {
     if (!company?.id) return;
@@ -92,25 +99,31 @@ export default function OpeningBalances() {
       <div className="space-y-6">
         <PageHeader
           icon={Scale}
-          title="Liabilitas & Ekuitas"
-          description="Kelola pos liabilitas dan ekuitas perusahaan"
-          tip="Catat saldo awal liabilitas (kewajiban/hutang) dan ekuitas (modal) perusahaan Anda agar neraca seimbang sejak awal."
+          title="Saldo Awal"
+          description="Masukkan aset, liabilitas, dan ekuitas pada tanggal awal yang sama."
+          tip="Gunakan saldo sesuai bukti. Jangan masukkan ulang nilai yang sudah dijurnal lewat modul lain. Periksa akun 3999 di Neraca."
           action={<Button onClick={() => setIsModalOpen(true)} className="gap-2"><Plus className="h-4 w-4" />Tambah</Button>}
         />
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           <StatCard icon={Landmark} tone="warning" label="Total Liabilitas" value={fmt(totalLiability)} hint="Kewajiban perusahaan" />
           <StatCard icon={Wallet} tone="success" label="Total Ekuitas" value={fmt(totalEquity)} hint="Modal pemilik" />
-          <StatCard icon={Scale} tone="primary" label="Total Liabilitas + Ekuitas" value={fmt(grandTotal)} hint="Harus seimbang dengan aset" />
+          <StatCard icon={Scale} tone="primary" label="Aset Neto" value={fmt(assets)} hint="Termasuk akumulasi penyusutan" />
         </div>
 
+        {items.length > 0 && accounts.length > 0 && (
+          <p role="status" className={difference ? 'text-amber-700' : 'text-muted-foreground'}>
+            Selisih seluruh pos di daftar ini (aset − liabilitas − ekuitas) {fmt(difference)}.
+            {' '}<a className="underline" href="/neraca">Periksa saldo 3999 per tanggal di Neraca</a>
+          </p>
+        )}
         <div className="bg-card rounded-xl border border-border p-6 shadow-[var(--shadow-card)]">
-          <h2 className="text-lg font-semibold mb-4">Daftar Liabilitas & Ekuitas</h2>
+          <h2 className="text-lg font-semibold mb-4">Daftar Saldo Awal</h2>
           {items.length === 0 ? (
             <EmptyState
               icon={Scale}
               title="Belum ada data"
-              description="Tambahkan pos liabilitas atau ekuitas pertama Anda untuk menyusun saldo awal perusahaan."
+              description="Tambahkan pos aset, liabilitas atau ekuitas pertama Anda untuk menyusun saldo awal perusahaan."
               action={<Button onClick={() => setIsModalOpen(true)} className="gap-2"><Plus className="h-4 w-4" />Tambah</Button>}
             />
           ) : (

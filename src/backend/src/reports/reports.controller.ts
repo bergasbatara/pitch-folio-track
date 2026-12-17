@@ -39,6 +39,15 @@ export class ReportsController {
     return this.reportsService.getNotesSummary(req.user.sub, companyId, from, to);
   }
 
+  @Get("dashboard-ledger")
+  getDashboardLedger(
+    @Req() req: { user: { sub: string } },
+    @Param("companyId") companyId: string,
+    @Query("asOf") asOf: string,
+  ) {
+    return this.reportsService.getDashboardLedger(req.user.sub, companyId, asOf);
+  }
+
   @Get("balance")
   getBalance(
     @Req() req: { user: { sub: string } },

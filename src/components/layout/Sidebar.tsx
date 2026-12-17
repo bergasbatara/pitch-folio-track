@@ -45,7 +45,7 @@ const sections: NavSection[] = [
       { name: 'Pajak', href: '/pajak', icon: Receipt },
       { name: 'Daftar Akun', href: '/akun', icon: ListTree },
       { name: 'Jurnal Umum', href: '/jurnal', icon: BookMarked },
-      { name: 'Liabilitas & Ekuitas', href: '/liabilitas-ekuitas', icon: Scale },
+      { name: 'Saldo Awal', href: '/liabilitas-ekuitas', icon: Scale },
     ],
   },
   {
