@@ -7,7 +7,7 @@ export type StatementAccount = {
 };
 
 export type StatementReport = {
-  totals: { inventoryPurchases?: number; revenue: number; expense: number; netProfit: number };
+  totals: { capitalCash?: number; inventoryPurchases?: number; revenue: number; expense: number; netProfit: number };
   accounts: StatementAccount[];
 };
 
@@ -60,7 +60,8 @@ export function getCashFlowValues(report: StatementReport | null, start: Categor
     bankDebtProceeds: Math.max(bankDebtChange, 0),
     financingPayment: Math.max(-financingDebtChange, 0),
     financingProceeds: Math.max(financingDebtChange, 0),
-    netFinancing: bankDebtChange + financingDebtChange,
+    capitalCash: report?.totals.capitalCash ?? 0,
+    netFinancing: bankDebtChange + financingDebtChange + (report?.totals.capitalCash ?? 0),
     beginningBalance: start.cash,
     endingBalance: end.cash,
     cashChange: end.cash - start.cash,

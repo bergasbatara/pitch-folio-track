@@ -1,6 +1,6 @@
 import { BrandMark } from '@/components/BrandMark';
 import { brand } from '@/lib/brand';
-import { LayoutDashboard, TrendingUp, TrendingDown, Package, ShoppingCart, ShoppingBag, FileText, Settings, Plus, LogOut, User, Scale, ArrowRight, Calculator, CreditCard, BookOpen, Crown, Users, Truck, Building2, Receipt, ListTree, BookMarked, Lock, FileCheck, PieChart, LineChart, Sparkles, Brain, Headphones } from 'lucide-react';
+import { Wallet, LayoutDashboard, TrendingUp, TrendingDown, Package, ShoppingCart, ShoppingBag, FileText, Settings, Plus, LogOut, User, Scale, ArrowRight, Calculator, CreditCard, BookOpen, Crown, Users, Truck, Building2, Receipt, ListTree, BookMarked, Lock, FileCheck, PieChart, LineChart, Sparkles, Brain, Headphones } from 'lucide-react';
 import { Link, useLocation } from 'react-router-dom';
 import { useAuth } from '@/features/auth';
 import { usePlanAccess, PLAN_LABEL } from '@/features/subscription';
@@ -39,6 +39,7 @@ const sections: NavSection[] = [
   {
     label: 'Keuangan',
     items: [
+      { name: 'Kas & Bank', href: '/kas-bank', icon: Wallet },
       { name: 'Piutang', href: '/piutang', icon: TrendingUp },
       { name: 'Hutang', href: '/hutang', icon: TrendingDown },
       { name: 'Aset', href: '/aset-tetap', icon: Building2 },

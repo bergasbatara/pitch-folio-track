@@ -217,6 +217,7 @@ export function createCompleteStatementPdf(company: string, dates: ComparativeDa
     cashRow('Arus Kas Bersih Operasi', 'netOperatingCashFlow', 'total'),
     { label: 'Aktivitas Investasi dan Pendanaan', kind: 'heading' },
     cashRow('Arus Kas Bersih Investasi', 'netInvesting'),
+    cashRow('Setoran Modal Neto', 'capitalCash'),
     cashRow('Arus Kas Bersih Pendanaan', 'netFinancing'),
     ...(cashReconciliation || previousCashReconciliation ? [{
       label: 'Selisih Rekonsiliasi Arus Kas', current: cashReconciliation, previous: previousCashReconciliation, note: '6',

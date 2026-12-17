@@ -1,8 +1,7 @@
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { PieChart, Pie, Cell, ResponsiveContainer } from 'recharts';
 import { Button } from '@/components/ui/button';
-import { useState, useMemo } from 'react';
+import { useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { subMonths, startOfMonth, endOfMonth, isWithinInterval, parseISO } from 'date-fns';
 
@@ -11,7 +10,6 @@ interface OperationalCostsChartProps {
 }
 
 export function OperationalCostsChart({ purchases }: OperationalCostsChartProps) {
-  const [period, setPeriod] = useState('bulanan');
 
   const { chartData, categories, totalCosts } = useMemo(() => {
     const now = new Date();
@@ -39,6 +37,7 @@ export function OperationalCostsChart({ purchases }: OperationalCostsChartProps)
     
     const categoriesArray = Object.entries(categoryTotals)
       .sort((a, b) => b[1] - a[1])
+      .filter(([, value]) => value > 0)
       .slice(0, 5)
       .map(([name, value], index) => ({
         name,
@@ -61,17 +60,13 @@ export function OperationalCostsChart({ purchases }: OperationalCostsChartProps)
     <Card>
       <CardHeader className="flex flex-row items-center justify-between pb-2">
         <CardTitle className="text-base font-medium">Biaya Operasional</CardTitle>
-        <Select value={period} onValueChange={setPeriod}>
-          <SelectTrigger className="w-[100px] h-8 text-sm text-primary border-0 bg-transparent">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="bulanan">Bulanan</SelectItem>
-            <SelectItem value="mingguan">Mingguan</SelectItem>
-          </SelectContent>
-        </Select>
+        <span className="text-xs text-muted-foreground">Bulan ini</span>
       </CardHeader>
       <CardContent>
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <strong className="text-lg">Rp{totalCosts.toLocaleString('id-ID')}</strong>
+          {hasData && <Link to="/kas-bank?baru=keluar" className="text-sm text-primary hover:underline">Catat biaya</Link>}
+        </div>
         <div className="flex items-center gap-4">
           <div className="relative h-[160px] w-[160px] flex-shrink-0">
             <ResponsiveContainer width="100%" height="100%">
@@ -93,7 +88,7 @@ export function OperationalCostsChart({ purchases }: OperationalCostsChartProps)
             </ResponsiveContainer>
             {!hasData && (
               <div className="absolute inset-0 flex items-center justify-center">
-                <Link to="/purchases">
+                <Link to="/kas-bank?baru=keluar">
                   <Button size="sm" className="bg-primary hover:bg-primary/90 text-xs">
                     Buat biaya baru
                   </Button>
@@ -111,7 +106,7 @@ export function OperationalCostsChart({ purchases }: OperationalCostsChartProps)
                     <div 
                       className="h-full rounded-full transition-all"
                       style={{ 
-                        width: `${(cat.value / totalCosts) * 100}%`,
+                        width: `${Math.min(100, (cat.value / totalCosts) * 100)}%`,
                         backgroundColor: cat.color 
                       }}
                     />

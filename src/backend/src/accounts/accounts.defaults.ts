@@ -1,5 +1,8 @@
 export const DEFAULT_ACCOUNT_CODES = {
   bank: "1002",
+  otherIncome: "4002",
+  transport: "6006",
+  internet: "6007",
   outputVat: "2102",
   salary: "6002",
   rent: "6003",
@@ -22,6 +25,9 @@ export const DEFAULT_ACCOUNT_CODES = {
 };
 
 export const DEFAULT_ACCOUNTS = [
+  { code: DEFAULT_ACCOUNT_CODES.otherIncome, name: "Pendapatan Lain-lain", type: "revenue", normalBalance: "credit", isSystem: true },
+  { code: DEFAULT_ACCOUNT_CODES.transport, name: "Beban Transportasi", type: "expense", normalBalance: "debit", isSystem: true },
+  { code: DEFAULT_ACCOUNT_CODES.internet, name: "Beban Internet", type: "expense", normalBalance: "debit", isSystem: true },
   { code: DEFAULT_ACCOUNT_CODES.cash, name: "Kas", type: "asset", normalBalance: "debit", isSystem: true },
   { code: DEFAULT_ACCOUNT_CODES.receivable, name: "Piutang Usaha", type: "asset", normalBalance: "debit", isSystem: true },
   { code: DEFAULT_ACCOUNT_CODES.taxInput, name: "Pajak Masukan", type: "asset", normalBalance: "debit", isSystem: true },
@@ -43,3 +49,11 @@ export const DEFAULT_ACCOUNTS = [
   { code: DEFAULT_ACCOUNT_CODES.administration, name: "Beban Administrasi", type: "expense", normalBalance: "debit", isSystem: true },
   { code: DEFAULT_ACCOUNT_CODES.openingBalanceSuspense, name: "Saldo Awal Sementara", type: "equity", normalBalance: "debit", isSystem: true },
 ];
+
+export function isCashAccount(account: { type: string; code: string; name: string }) {
+  return account.type === "asset" && (
+    account.code === DEFAULT_ACCOUNT_CODES.cash ||
+    account.code === DEFAULT_ACCOUNT_CODES.bank ||
+    /^(kas|bank|rekening bank|giro)\b/i.test(account.name.trim())
+  );
+}

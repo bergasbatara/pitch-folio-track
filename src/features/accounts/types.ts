@@ -5,6 +5,7 @@ export interface Account {
   type: 'asset' | 'liability' | 'equity' | 'revenue' | 'expense';
   normalBalance: 'debit' | 'credit';
   isSystem: boolean;
+  isCash?: boolean;
   createdAt: string;
   updatedAt: string;
 }

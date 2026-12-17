@@ -31,3 +31,14 @@ export interface JournalFormData {
   memo?: string;
   lines: JournalLineFormData[];
 }
+
+export type CashKind = 'cash_in' | 'cash_out' | 'cash_transfer';
+export interface CashMovement {
+  kind: CashKind;
+  cashAccountId: string;
+  otherAccountId: string;
+  date: string;
+  amount: number;
+  memo: string;
+  requestId: string;
+}

@@ -1,3 +1,4 @@
+import CashBank from "@/features/cash-bank/CashBank";
 import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -85,6 +86,7 @@ const App = () => (
             <Route path="/piutang" element={<Gated><ReceivablesPage /></Gated>} />
             <Route path="/hutang" element={<Gated><PayablesPage /></Gated>} />
             <Route path="/akun" element={<Gated><AccountsPage /></Gated>} />
+            <Route path="/kas-bank" element={<Gated><CashBank /></Gated>} />
             <Route path="/jurnal" element={<Gated><JournalsPage /></Gated>} />
             <Route path="/liabilitas-ekuitas" element={<Gated><OpeningBalancesPage /></Gated>} />
 

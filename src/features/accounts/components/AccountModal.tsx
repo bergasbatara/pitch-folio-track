@@ -58,6 +58,9 @@ export function AccountModal({ isOpen, onClose, onSubmit, account }: AccountModa
             <Label>Nama</Label>
             <Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="cth. Kas" required className="bg-background border-border" />
           </div>
+          {!account?.isSystem && form.type === 'asset' && (
+            <p className="text-xs text-muted-foreground">Untuk akun kas atau bank tambahan, awali nama dengan Kas, Bank, Rekening Bank, atau Giro.</p>
+          )}
           <div className="space-y-2">
             <Label>Tipe</Label>
             <Select disabled={account?.isSystem} value={form.type} onValueChange={(v) => setForm({ ...form, type: v })}>

@@ -1,8 +1,14 @@
+import { DEFAULT_ACCOUNT_CODES as codes, isCashAccount } from "../accounts/accounts.defaults";
+import { nextDocumentNumber } from "../common/trade-document";
+import { CashMovementDto } from "./dto/cash-movement.dto";
+
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
 import { PrismaService } from "../prisma/prisma.service";
 import { CreateJournalEntryDto } from "./dto/create-journal-entry.dto";
 import { UpdateJournalEntryDto } from "./dto/update-journal-entry.dto";
 import type { JournalLineDto } from "./dto/journal-line.dto";
+
+const cashSeries = { cash_in: "KM", cash_out: "KK", cash_transfer: "TR" };
 
 @Injectable()
 export class JournalsService {
@@ -39,6 +45,59 @@ export class JournalsService {
       throw new NotFoundException("Journal entry not found");
     }
     return entry;
+  }
+
+  async postCash(userId: string, companyId: string, dto: CashMovementDto) {
+    await this.assertOwner(userId, companyId);
+    const date = new Date(dto.date + "T12:00:00.000Z");
+    if (!Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== dto.date) {
+      throw new BadRequestException("Tanggal tidak valid");
+    }
+    if (!Number.isInteger(dto.amount) || dto.amount < 1 || dto.amount > 2147483647 ||
+        dto.cashAccountId === dto.otherAccountId || !dto.memo.trim()) {
+      throw new BadRequestException("Periksa akun, keterangan, dan nominal");
+    }
+    return this.prisma.$transaction(async tx => {
+      // Serialize retries and period close for this company, including the first request.
+      const [company] = await tx.$queryRaw<{ closedThrough: Date | null }[]>`SELECT "closedThrough" FROM "Company" WHERE id = ${companyId} FOR UPDATE`;
+      const include = { lines: { include: { account: { select: { id: true, code: true, name: true } } } } };
+      const previous = await tx.journalEntry.findFirst({
+        where: { companyId, sourceId: dto.requestId, source: { in: Object.keys(cashSeries) } }, include,
+      });
+      const incoming = dto.kind === "cash_in";
+      const debitId = incoming ? dto.cashAccountId : dto.otherAccountId;
+      const creditId = incoming ? dto.otherAccountId : dto.cashAccountId;
+      if (previous) {
+        if (previous.source !== dto.kind || previous.date.getTime() !== date.getTime() ||
+            previous.memo?.split(" · ").slice(1).join(" · ") !== dto.memo.trim() ||
+            !previous.lines.some(line => line.accountId === debitId && line.debit === dto.amount) ||
+            !previous.lines.some(line => line.accountId === creditId && line.credit === dto.amount)) {
+          throw new BadRequestException("Nomor permintaan sudah digunakan. Muat ulang riwayat.");
+        }
+        return previous;
+      }
+      if (!company || (company.closedThrough && dto.date <= company.closedThrough.toISOString().slice(0, 10))) {
+        throw new BadRequestException("Periode akuntansi sudah ditutup");
+      }
+      const accounts = await tx.account.findMany({ where: { companyId, id: { in: [debitId, creditId] } } });
+      const cash = accounts.find(a => a.id === dto.cashAccountId);
+      const other = accounts.find(a => a.id === dto.otherAccountId);
+      if (!cash || !other || !isCashAccount(cash)) throw new BadRequestException("Pilih akun kas atau bank perusahaan");
+      const allowed = dto.kind === "cash_transfer" ? isCashAccount(other) :
+        incoming ? (other.type === "revenue" && other.code !== codes.revenue) ||
+          (other.type === "equity" && other.code === codes.capital) :
+          other.type === "expense" && ![codes.cogs, codes.purchases, codes.depreciationExpense].includes(other.code);
+      if (!allowed) throw new BadRequestException("Akun tujuan tidak sesuai dengan jenis transaksi");
+      const number = await nextDocumentNumber(tx, companyId, cashSeries[dto.kind], date);
+      return tx.journalEntry.create({ data: {
+        companyId, date, source: dto.kind, sourceId: dto.requestId, status: "posted",
+        memo: number + " · " + dto.memo.trim(),
+        lines: { create: [
+          { accountId: debitId, debit: dto.amount, credit: 0 },
+          { accountId: creditId, debit: 0, credit: dto.amount },
+        ] },
+      }, include });
+    });
   }
 
   async createEntry(userId: string, companyId: string, dto: CreateJournalEntryDto) {
@@ -226,8 +285,8 @@ export class JournalsService {
     if (!existing) {
       throw new NotFoundException("Journal entry not found");
     }
-    if (existing.source) {
-      throw new BadRequestException("Only manually posted journal entries can be reversed here.");
+    if (existing.source && !Object.hasOwn(cashSeries, existing.source)) {
+      throw new BadRequestException("Gunakan pembalikan di modul transaksi asal.");
     }
     if (existing.status !== "posted") {
       throw new BadRequestException("Only posted journal entries can be reversed.");
@@ -248,6 +307,13 @@ export class JournalsService {
     await this.assertPeriodOpen(companyId, reversalDate);
 
     return this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "JournalEntry" WHERE id = ${entryId} AND "companyId" = ${companyId} FOR UPDATE`;
+      if (await tx.journalEntry.findFirst({ where: { companyId, source: "journal_reversal", sourceId: entryId } })) {
+        throw new BadRequestException("Jurnal sudah dibalik");
+      }
+      if (existing.source && existing.date.toISOString().slice(0, 10) > reversalDate.toISOString().slice(0, 10)) {
+        throw new BadRequestException("Tanggal pembalikan mendahului transaksi");
+      }
       const reversal = await tx.journalEntry.create({
         data: {
           companyId,

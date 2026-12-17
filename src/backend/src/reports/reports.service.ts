@@ -1,6 +1,6 @@
 import { BadRequestException, ForbiddenException, Injectable } from "@nestjs/common";
 import { PrismaService } from "../prisma/prisma.service";
-import { DEFAULT_ACCOUNT_CODES } from "../accounts/accounts.defaults";
+import { DEFAULT_ACCOUNT_CODES, isCashAccount } from "../accounts/accounts.defaults";
 
 type AccountSummary = {
   id: string;
@@ -42,15 +42,6 @@ type BalanceCategories = {
 @Injectable()
 export class ReportsService {
   constructor(private readonly prisma: PrismaService) {}
-
-  private isCashLikeAccount(account: Pick<AccountSummary, "code" | "name" | "type">) {
-    const name = account.name.toLowerCase();
-    return account.type === "asset" && (
-      account.code === DEFAULT_ACCOUNT_CODES.cash ||
-      account.code === DEFAULT_ACCOUNT_CODES.bank ||
-      /^(kas|bank|rekening bank|giro)\b/.test(name.trim())
-    );
-  }
 
   async getRangeStatement(userId: string, companyId: string, fromStr: string, toStr: string) {
     await this.assertMember(userId, companyId);
@@ -139,7 +130,7 @@ export class ReportsService {
       const row = accounts.get(account.id) ?? { code: account.code, name: account.name, balance: 0 };
       row.balance += amount;
       accounts.set(account.id, row);
-      if (!this.isCashLikeAccount(account)) continue;
+      if (!isCashAccount(account)) continue;
       // Net transfers between cash accounts within the same journal entry.
       const movement = movements.get(entryId) ?? { month: entry.date.toISOString().slice(0, 7), amount: 0 };
       movement.amount += amount;
@@ -287,6 +278,8 @@ export class ReportsService {
 
     let inventoryPurchases = 0;
     const purchaseSources = new Set(["purchase", "payable", "purchase_return", "purchase_cancellation", "payable_return", "payable_cancellation"]);
+    const cashByEntry = new Map<string, number>();
+    let capitalCash = 0;
     let cashIn = 0;
     let cashOut = 0;
     let receivableChange = 0;
@@ -325,9 +318,9 @@ export class ReportsService {
           ["equity", "liability", "revenue"].includes(account.type) ? credit - debit : debit - credit;
       }
 
-      if (this.isCashLikeAccount(account)) {
-        cashIn += debit;
-        cashOut += credit;
+      if (isCashAccount(account)) {
+        if (line.entryId) cashByEntry.set(line.entryId, (cashByEntry.get(line.entryId) ?? 0) + debit - credit);
+        else { cashIn += debit; cashOut += credit; }
       }
       if (account.code === DEFAULT_ACCOUNT_CODES.receivable) {
         receivableChange += debit - credit;
@@ -337,6 +330,16 @@ export class ReportsService {
       }
     }
 
+    for (const net of cashByEntry.values()) {
+      cashIn += Math.max(net, 0);
+      cashOut += Math.max(-net, 0);
+    }
+    for (const line of lines) {
+      if (line.account.code === DEFAULT_ACCOUNT_CODES.capital && cashByEntry.has(line.entryId) &&
+          (line.entry?.source === "cash_in" || line.entry?.source === "journal_reversal")) {
+        capitalCash += Number(line.credit) - Number(line.debit);
+      }
+    }
     const revenue = totalsByType.revenue ?? 0;
     const expense = totalsByType.expense ?? 0;
     const netProfit = revenue - expense;
@@ -356,6 +359,7 @@ export class ReportsService {
         payableChange,
         inventoryValue: balanceCategories.inventory,
         inventoryPurchases,
+        capitalCash,
       },
       byType: totalsByType,
       accounts: Array.from(accountMap.values()).sort((a, b) => a.code.localeCompare(b.code)),
@@ -441,7 +445,7 @@ export class ReportsService {
       const name = account.name.toLowerCase();
       const value = debit - credit;
       if (type === "asset") {
-        if (this.isCashLikeAccount(account)) cash += value;
+        if (isCashAccount(account)) cash += value;
         else if (code === DEFAULT_ACCOUNT_CODES.receivable || /piutang/.test(name)) receivable += value;
         else if (code.startsWith("14") || /akumulasi penyusutan/.test(name)) accumulatedDepreciation -= value;
         else if (code.startsWith("12") || /persediaan/.test(name)) inventory += value;

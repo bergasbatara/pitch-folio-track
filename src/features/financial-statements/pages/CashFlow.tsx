@@ -115,14 +115,14 @@ export default function CashFlow() {
   const {
     netIncome, depreciation, taxExpense, receivableEffect, inventoryEffect, prepaidEffect, otherAssetEffect,
     workingCapitalEffect, netOperatingCashFlow, purchaseAsset, saleAsset, netInvesting, bankDebtPayment,
-    bankDebtProceeds, netFinancing, beginningBalance, endingBalance, cashChange,
+    capitalCash, bankDebtProceeds, netFinancing, beginningBalance, endingBalance, cashChange,
   } = getCashFlowValues(report, startBalance?.categories ?? EMPTY_BALANCE, endBalance?.categories ?? EMPTY_BALANCE);
   const {
     netIncome: prevNetIncome, depreciation: prevDepreciation, receivableEffect: prevReceivableEffect,
     inventoryEffect: prevInventoryEffect, prepaidEffect: prevPrepaidEffect, otherAssetEffect: prevOtherAssetEffect,
     netOperatingCashFlow: prevOperatingCashFlow, purchaseAsset: prevPurchaseAsset, saleAsset: prevSaleAsset,
     netInvesting: prevNetInvesting, bankDebtPayment: prevBankDebtPayment, bankDebtProceeds: prevBankDebtProceeds,
-    netFinancing: prevNetFinancing, beginningBalance: prevBeginningBalance, endingBalance: prevEndingBalance,
+    capitalCash: prevCapitalCash, netFinancing: prevNetFinancing, beginningBalance: prevBeginningBalance, endingBalance: prevEndingBalance,
     cashChange: prevCashChange,
   } = getCashFlowValues(prevReport, prevStartBalance?.categories ?? EMPTY_BALANCE, prevEndBalance?.categories ?? EMPTY_BALANCE);
 
@@ -206,6 +206,7 @@ export default function CashFlow() {
 
     // Aktivitas Pendanaan
     addSectionHeader('Aktivitas Pendanaan');
+    addRow('Setoran Modal Neto', fmtNum(capitalCash), fmtNum(prevCapitalCash), false, 4);
     addRow('Pembayaran Utang Bank', fmtNum(bankDebtPayment), fmtNum(prevBankDebtPayment), false, 4);
     addRow('Penerimaan Utang Bank', fmtNum(bankDebtProceeds), fmtNum(prevBankDebtProceeds), false, 4);
     addRow('Total Arus Kas Bersih Aktivitas Pendanaan', fmtNum(netFinancing), fmtNum(prevNetFinancing), true);
@@ -297,7 +298,7 @@ export default function CashFlow() {
 
             <Card>
               <CardHeader>
-                <CardTitle>Arus Kas dari Aktivitas Operasi</CardTitle>
+                <CardTitle>Rincian Arus Kas</CardTitle>
               </CardHeader>
               <CardContent className="space-y-4">
                 <div className="flex items-center justify-between p-4 bg-emerald-500/10 rounded-lg">
@@ -342,6 +343,12 @@ export default function CashFlow() {
                       {formatCurrency(netOperatingCashFlow)}
                     </span>
                   </div>
+                </div>
+                <div className="flex justify-between gap-3">
+                  <span>Arus kas investasi</span><span>{formatCurrency(netInvesting)}</span>
+                </div>
+                <div className="flex justify-between gap-3">
+                  <span>Arus kas pendanaan (termasuk setoran modal)</span><span>{formatCurrency(netFinancing)}</span>
                 </div>
               </CardContent>
             </Card>

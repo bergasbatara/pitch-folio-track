@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
-import { JournalEntry, JournalFormData } from '../types';
+import { CashMovement, JournalEntry, JournalFormData } from '../types';
 import { useAsyncStatus } from '@/shared/hooks/useAsyncStatus';
 import { withCsrf } from '@/shared/lib/csrf';
 
 const API_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:3000';
 
 export function useJournals(companyId?: string) {
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [entries, setEntries] = useState<JournalEntry[]>([]);
   const { isLoading, isMutating, error, runLoad, runMutate } = useAsyncStatus();
 
@@ -17,10 +18,20 @@ export function useJournals(companyId?: string) {
           method: 'GET',
         });
         setEntries(data);
+        setLoadError(null);
       });
     };
-    load();
+    void load().catch(err => setLoadError(err instanceof Error ? err.message : "Gagal memuat jurnal"));
   }, [companyId, runLoad]);
+
+  const postCash = useCallback(async (data: CashMovement) => {
+    if (!companyId) throw new Error('Perusahaan belum dipilih');
+    const created = await runMutate(() => fetchJson<JournalEntry>(`/companies/${companyId}/journals/cash`, {
+      method: 'POST', body: JSON.stringify(data),
+    }));
+    setEntries(prev => [created, ...prev.filter(entry => entry.id !== created.id)]);
+    return created;
+  }, [companyId, runMutate]);
 
   const addEntry = useCallback(async (data: JournalFormData) => {
     if (!companyId) throw new Error('Perusahaan belum dipilih');
@@ -70,7 +81,7 @@ export function useJournals(companyId?: string) {
     return created;
   }, [companyId, runMutate]);
 
-  return { entries, isLoading, isMutating, error, addEntry, updateEntry, deleteEntry, reverseEntry };
+  return { entries, loadError, postCash, isLoading, isMutating, error, addEntry, updateEntry, deleteEntry, reverseEntry };
 }
 
 const fetchJson = async <T,>(path: string, options: RequestInit): Promise<T> => {

@@ -2,7 +2,7 @@ import { BadRequestException, ConflictException, ForbiddenException, Injectable,
 import { PrismaService } from "../prisma/prisma.service";
 import { CreateAccountDto } from "./dto/create-account.dto";
 import { UpdateAccountDto } from "./dto/update-account.dto";
-import { DEFAULT_ACCOUNTS } from "./accounts.defaults";
+import { DEFAULT_ACCOUNTS, isCashAccount } from "./accounts.defaults";
 
 @Injectable()
 export class AccountsService {
@@ -11,10 +11,11 @@ export class AccountsService {
   async listAccounts(userId: string, companyId: string) {
     await this.assertMember(userId, companyId);
     await this.ensureDefaults(companyId);
-    return this.prisma.account.findMany({
+    const accounts = await this.prisma.account.findMany({
       where: { companyId },
       orderBy: { code: "asc" },
     });
+    return accounts.map(account => ({ ...account, isCash: isCashAccount(account) }));
   }
 
   async getAccount(userId: string, companyId: string, accountId: string) {

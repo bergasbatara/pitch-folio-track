@@ -1,3 +1,4 @@
+import { CashMovementDto } from "./dto/cash-movement.dto";
 import { Body, Controller, Delete, Get, Param, Patch, Post, Req, UseGuards } from "@nestjs/common";
 import { JwtAuthGuard } from "../auth/jwt-auth.guard";
 import { PlanGuard } from "../common/plan/plan.guard";
@@ -24,6 +25,11 @@ export class JournalsController {
     @Param("entryId") entryId: string,
   ) {
     return this.journalsService.getEntry(req.user.sub, companyId, entryId);
+  }
+
+  @Post("cash")
+  cash(@Req() req: { user: { sub: string } }, @Param("companyId") companyId: string, @Body() dto: CashMovementDto) {
+    return this.journalsService.postCash(req.user.sub, companyId, dto);
   }
 
   @Post()
