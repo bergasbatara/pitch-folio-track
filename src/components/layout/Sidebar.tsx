@@ -54,6 +54,7 @@ const sections: NavSection[] = [
   {
     label: 'Laporan',
     items: [
+      { name: 'Rekonsiliasi', href: '/rekonsiliasi', icon: Scale },
       { name: 'Laba Rugi', href: '/laba-rugi', icon: FileText },
       { name: 'Neraca', href: '/neraca', icon: Scale },
       { name: 'Arus Kas', href: '/arus-kas', icon: ArrowRight },

@@ -82,13 +82,15 @@ export default function COGS() {
   }, [company?.id, current, from, to, reportKey, toast]);
 
   const {
-    beginningInventory, endingInventory, purchasedValue, reportedCogs, cogs, totalRevenue, grossProfit, grossProfitMargin,
+    beginningInventory, endingInventory, purchasedValue, inventoryDifference, openingInventory, cogs, totalRevenue, grossProfit, grossProfitMargin,
   } = getCogsValues(report, startBalance?.categories ?? EMPTY_BALANCE, endBalance?.categories ?? EMPTY_BALANCE);
+  const margin = totalRevenue > 0 ? grossProfitMargin.toLocaleString('id-ID', {maximumFractionDigits: 1}) + '%' : 'Tidak tersedia (pendapatan nol atau negatif)';
   const hppComponents = [
     { label: 'Persediaan Awal', value: beginningInventory },
+    { label: 'Pencatatan saldo awal', value: openingInventory },
     { label: 'Pembelian Bersih', value: purchasedValue },
     { label: 'Persediaan Akhir', value: -endingInventory },
-    { label: reportedCogs === cogs ? 'HPP dari Jurnal Beban' : 'HPP Terkalkulasi', value: cogs },
+    { label: 'HPP dari Jurnal Beban', value: cogs },
   ];
 
   const exportToPDF = () => {
@@ -105,8 +107,10 @@ export default function COGS() {
     doc.text(`HPP: ${formatCurrency(cogs)}`, 20, 85);
     doc.text(`Pendapatan: ${formatCurrency(totalRevenue)}`, 20, 100);
     doc.text(`Laba Kotor: ${formatCurrency(grossProfit)}`, 20, 110);
-    doc.text(`Margin Laba Kotor: ${grossProfitMargin.toFixed(1)}%`, 20, 120);
+    doc.text(`Margin Laba Kotor: ${margin}`, 20, 120);
     
+    doc.text(`Pencatatan saldo awal: ${formatCurrency(openingInventory)}`, 20, 135);
+    doc.text(`Selisih persediaan terhadap HPP jurnal: ${formatCurrency(inventoryDifference)}`, 20, 145);
     doc.save(`HPP_${from}_${to}.pdf`);
   };
 
@@ -135,6 +139,7 @@ export default function COGS() {
 
         {reportReady ? (
           <>
+            <p className={inventoryDifference ? 'text-amber-700' : 'text-emerald-700'}>Selisih persediaan terhadap HPP jurnal · {formatCurrency(inventoryDifference)}{inventoryDifference !== 0 && ' · Periksa penyesuaian stok dan jurnal HPP.'}</p>
             {/* Summary Cards */}
             <div className="grid md:grid-cols-4 gap-4">
               <Card>
@@ -189,7 +194,7 @@ export default function COGS() {
                   <span className="font-bold text-lg">Laba Kotor</span>
                   <div className="text-right">
                     <p className="text-2xl font-bold text-emerald-500">{formatCurrency(grossProfit)}</p>
-                    <p className="text-sm text-muted-foreground">Margin: {grossProfitMargin.toFixed(1)}%</p>
+                    <p className="text-sm text-muted-foreground">Margin: {margin}</p>
                   </div>
                 </div>
               </CardContent>

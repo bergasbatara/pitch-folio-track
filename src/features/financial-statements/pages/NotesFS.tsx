@@ -1,3 +1,4 @@
+import { isCogsAccount, isOtherRevenue } from '../lib/statementValues';
 import { formatReportDate, formatReportPeriod, formatReportRange, getReportPeriods, reportDateParam } from '../lib/reportPeriods';
 import { ReportPeriodControls, STANDARD_PERIODS } from '../components/ReportPeriodControls';
 import { useEffect, useMemo, useState } from 'react';
@@ -21,7 +22,7 @@ type PeriodType = 'daily' | 'weekly' | 'monthly' | 'yearly';
 
 type NotesReport = {
   totals: { revenue: number; expense: number; netProfit: number; inventoryValue: number };
-  accounts: Array<{ id: string; name: string; type: string; net: number }>;
+  accounts: Array<{ id: string; code: string; name: string; type: string; net: number }>;
 };
 
 type BalanceSnapshot = {
@@ -189,32 +190,17 @@ export default function NotesFS() {
   const revenueAccounts = report?.accounts?.filter((acc) => acc.type === 'revenue') ?? [];
   const prevRevenueAccounts = prevReport?.accounts?.filter((acc) => acc.type === 'revenue') ?? [];
 
-  const sumByKeywords = (items: typeof expenseAccounts, keywords: string[]) => {
-    const lower = (value: string) => value.toLowerCase();
-    return items
-      .filter((acc) => keywords.some((kw) => lower(acc.name).includes(kw)))
-      .reduce((sum, acc) => sum + acc.net, 0);
-  };
-
-  const cogsExpense = sumByKeywords(expenseAccounts, ['hpp', 'pembelian']);
-  const prevCogsExpense = sumByKeywords(prevExpenseAccounts, ['hpp', 'pembelian']);
-
-  const salesExpense = sumByKeywords(expenseAccounts, ['penjualan', 'iklan', 'promosi', 'marketing']);
-  const prevSalesExpense = sumByKeywords(prevExpenseAccounts, ['penjualan', 'iklan', 'promosi', 'marketing']);
-
-  const otherExpense = sumByKeywords(expenseAccounts, ['lain', 'bunga', 'administrasi bank']);
-  const prevOtherExpense = sumByKeywords(prevExpenseAccounts, ['lain', 'bunga', 'administrasi bank']);
-
-  const otherIncome = sumByKeywords(revenueAccounts, ['lain', 'bunga']);
-  const prevOtherIncome = sumByKeywords(prevRevenueAccounts, ['lain', 'bunga']);
-
-  const taxExpense = sumByKeywords(expenseAccounts, ['pajak']);
-  const prevTaxExpense = sumByKeywords(prevExpenseAccounts, ['pajak']);
-
-  const totalExpense = report?.totals.expense ?? 0;
-  const prevTotalExpense = prevReport?.totals.expense ?? 0;
-  const adminExpense = Math.max(totalExpense - cogsExpense - salesExpense - otherExpense, 0);
-  const prevAdminExpense = Math.max(prevTotalExpense - prevCogsExpense - prevSalesExpense - prevOtherExpense, 0);
+  const classify = (accounts: typeof expenseAccounts) => accounts.reduce((totals, account) => {
+    const key = isCogsAccount(account) ? 'cost' : /pajak/i.test(account.name) ? 'tax'
+      : /lain|bunga|administrasi bank/i.test(account.name) ? 'other'
+      : /penjualan|iklan|promosi|marketing/i.test(account.name) ? 'sales' : 'admin';
+    totals[key] += account.net;
+    return totals;
+  }, {cost: 0, tax: 0, other: 0, sales: 0, admin: 0});
+  const {cost: cogsExpense, sales: salesExpense, admin: adminExpense, other: otherExpense, tax: taxExpense} = classify(expenseAccounts);
+  const {cost: prevCogsExpense, sales: prevSalesExpense, admin: prevAdminExpense, other: prevOtherExpense, tax: prevTaxExpense} = classify(prevExpenseAccounts);
+  const otherIncome = revenueAccounts.filter(isOtherRevenue).reduce((sum,a) => sum + a.net, 0);
+  const prevOtherIncome = prevRevenueAccounts.filter(isOtherRevenue).reduce((sum,a) => sum + a.net, 0);
 
   const exportToPDF = () => {
     const doc = new jsPDF('p', 'mm', 'a4');
@@ -372,7 +358,7 @@ export default function NotesFS() {
     doc.text('f.  Persediaan', marginL + 10, y);
     y += 10;
     doc.setFont('helvetica', 'normal');
-    const kebijakanF = 'Persediaan dinyatakan dengan biaya atau realisasi bersih mana yang lebih rendah. Penilaian biaya ditentukan berdasarkan metode [ Masuk Pertama Keluar Pertama (MPKP)/Berdasarkan Expired Date/ Masuk Terakhir Keluar Pertama (MTKP)].';
+    const kebijakanF = 'Biaya persediaan dihitung dengan metode rata-rata tertimbang bergerak. HPP diakui saat penjualan produk dicatat dalam jurnal.';
     const linesF = doc.splitTextToSize(kebijakanF, contentW - 15);
     doc.text(linesF, marginL + 15, y);
     y += linesF.length * 5 + 12;
@@ -610,7 +596,7 @@ export default function NotesFS() {
 
     y = drawTable2Col(y, '5. PERSEDIAAN',
       `Akun tersebut merupakan saldo persediaan per ${formatReportDate(current.end)}, dengan rincian sebagai berikut :`,
-      [['- [List Item Persediaan]', fmtCur(inventoryValue), fmtCur(prevCategories.inventory)]],
+      [['Persediaan menurut buku besar', fmtCur(inventoryValue), fmtCur(prevCategories.inventory)]],
       ['Jumlah Persediaan', fmtCur(inventoryValue), fmtCur(prevCategories.inventory)]);
 
     y = drawTable2Col(y, '6. BIAYA DIBAYAR DIMUKA',
@@ -742,9 +728,9 @@ export default function NotesFS() {
     y = drawTable2Col(y, '11. PENDAPATAN',
       `Akun tersebut merupakan saldo pendapatan untuk periode per ${formatReportDate(current.end)}, dengan rincian sebagai berikut :`,
       [
-        ['a. Penjualan', fmtCur(totalSales), fmtCur(prevTotalSales)],
+        ['a. Penjualan', fmtCur(totalSales - otherIncome), fmtCur(prevTotalSales - prevOtherIncome)],
       ],
-      ['Jumlah Pendapatan', fmtCur(totalSales), fmtCur(prevTotalSales)]);
+      ['Jumlah Pendapatan', fmtCur(totalSales - otherIncome), fmtCur(prevTotalSales - prevOtherIncome)]);
 
     y = drawTable2Col(y, '12. BEBAN POKOK PENDAPATAN',
       `Akun tersebut merupakan saldo beban pokok pendapatan untuk periode per ${formatReportDate(current.end)}, dengan rincian sebagai berikut :`,
@@ -770,11 +756,11 @@ export default function NotesFS() {
       `Akun tersebut merupakan saldo beban lain-lain dan pendapatan lain-lain untuk periode per ${formatReportDate(current.end)}, dengan rincian sebagai berikut :`,
       [
         ['a. Beban Lain-Lain:', '', ''],
-        ['   - Beban Bunga', fmtCur(otherExpense), fmtCur(prevOtherExpense)],
+        ['   - Beban lain-lain', fmtCur(otherExpense), fmtCur(prevOtherExpense)],
         ['   - Beban Administrasi Bank', fmtCur(0), fmtCur(0)],
         ['Total Beban Lain-Lain', fmtCur(otherExpense), fmtCur(prevOtherExpense)],
         ['b. Pendapatan Lain-Lain:', '', ''],
-        ['   - Pendapatan Bunga Bank', fmtCur(otherIncome), fmtCur(prevOtherIncome)],
+        ['   - Pendapatan lain-lain', fmtCur(otherIncome), fmtCur(prevOtherIncome)],
         ['Total Pendapatan Lain-Lain', fmtCur(otherIncome), fmtCur(prevOtherIncome)],
       ],
       ['Jumlah Beban(Pendapatan) Lain-Lain', fmtCur(otherIncome - otherExpense), fmtCur(prevOtherIncome - prevOtherExpense)]);
@@ -782,16 +768,10 @@ export default function NotesFS() {
     y = drawTable2Col(y, '15. BEBAN UMUM DAN ADMINISTRASI',
       `Akun tersebut merupakan beban umum dan administrasi untuk periode per ${formatReportDate(current.end)}, dengan rincian sebagai berikut :`,
       [
-        ['Beban Gaji Karyawan', fmtCur(adminExpense), fmtCur(prevAdminExpense)],
-        ['Beban Listrik', fmtCur(0), fmtCur(0)],
-        ['Beban Perlengkapan', fmtCur(0), fmtCur(0)],
-        ['Beban Transportasi', fmtCur(0), fmtCur(0)],
-        ['Beban Pemeliharaan', fmtCur(0), fmtCur(0)],
-        ['Beban ATK', fmtCur(0), fmtCur(0)],
-        ['Penyusutan', fmtCur(sumByKeywords(expenseAccounts, ['penyusutan'])), fmtCur(sumByKeywords(prevExpenseAccounts, ['penyusutan']))],
-        ['Lain-lain', fmtCur(0), fmtCur(0)],
+        ['Beban umum dan administrasi', fmtCur(adminExpense), fmtCur(prevAdminExpense)],
+        ['Beban pajak', fmtCur(taxExpense), fmtCur(prevTaxExpense)],
       ],
-      ['Jumlah Beban Umum dan Administrasi', fmtCur(adminExpense), fmtCur(prevAdminExpense)]);
+      ['Jumlah termasuk pajak', fmtCur(adminExpense + taxExpense), fmtCur(prevAdminExpense + prevTaxExpense)]);
 
     // 16. PENYELESAIAN
     doc.setFontSize(11);
@@ -901,7 +881,7 @@ export default function NotesFS() {
                 <div>
                   <h4 className="font-semibold mb-2">c. Persediaan</h4>
                   <p className="text-muted-foreground">
-                    Persediaan dicatat dengan metode FIFO (First In First Out) dan dinilai berdasarkan harga perolehan.
+                    Biaya persediaan dihitung dengan metode rata-rata tertimbang bergerak. HPP diakui saat penjualan produk dicatat dalam jurnal.
                   </p>
                 </div>
               </CardContent>

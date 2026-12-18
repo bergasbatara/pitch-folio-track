@@ -1,3 +1,4 @@
+import { isCogsAccount, isOtherRevenue } from '../lib/statementValues';
 import { CompleteReportExportButton } from '../components/CompleteReportExportButton';
 import { formatReportPeriod, formatReportRange, getReportPeriods, reportDateParam, REPORT_PERIOD_LABELS } from '../lib/reportPeriods';
 import { ReportPeriodControls, STANDARD_PERIODS } from '../components/ReportPeriodControls';
@@ -49,17 +50,11 @@ const lower = (value: string) => value.toLowerCase();
 const hasKeyword = (value: string, keywords: string[]) =>
   keywords.some((keyword) => lower(value).includes(keyword));
 
-const isCogsAccount = (account: { code: string; name: string }) =>
-  account.code === '5002' || hasKeyword(account.name, ['hpp', 'harga pokok']);
-
 const isTaxExpenseAccount = (name: string) =>
   hasKeyword(name, ['pajak']);
 
 const isOtherExpenseAccount = (name: string) =>
   hasKeyword(name, ['lain', 'bunga', 'administrasi bank']);
-
-const isOtherRevenueAccount = (name: string) =>
-  hasKeyword(name, ['lain', 'bunga']);
 
 export default function FinancialStatements() {
   const [date, setDate] = useState<Date>(new Date());
@@ -140,15 +135,15 @@ export default function FinancialStatements() {
 
   const cogsAccounts = expenseAccounts.filter((acc) => isCogsAccount(acc));
   const prevCogsAccounts = prevExpenseAccounts.filter((acc) => isCogsAccount(acc));
-  const taxExpenseAccounts = expenseAccounts.filter((acc) => isTaxExpenseAccount(acc.name));
-  const prevTaxExpenseAccounts = prevExpenseAccounts.filter((acc) => isTaxExpenseAccount(acc.name));
-  const otherExpenseAccounts = expenseAccounts.filter((acc) => isOtherExpenseAccount(acc.name));
-  const prevOtherExpenseAccounts = prevExpenseAccounts.filter((acc) => isOtherExpenseAccount(acc.name));
-  const otherRevenueAccounts = revenueAccounts.filter((acc) => isOtherRevenueAccount(acc.name));
+  const taxExpenseAccounts = expenseAccounts.filter((acc) => !isCogsAccount(acc) && isTaxExpenseAccount(acc.name));
+  const prevTaxExpenseAccounts = prevExpenseAccounts.filter((acc) => !isCogsAccount(acc) && isTaxExpenseAccount(acc.name));
+  const otherExpenseAccounts = expenseAccounts.filter((acc) => !isCogsAccount(acc) && !isTaxExpenseAccount(acc.name) && isOtherExpenseAccount(acc.name));
+  const prevOtherExpenseAccounts = prevExpenseAccounts.filter((acc) => !isCogsAccount(acc) && !isTaxExpenseAccount(acc.name) && isOtherExpenseAccount(acc.name));
+  const otherRevenueAccounts = revenueAccounts.filter((acc) => isOtherRevenue(acc));
   const prevRevenueAccounts = prevReport?.accounts
     .filter((acc) => acc.type === 'revenue' && acc.net !== 0)
     .sort((a, b) => b.net - a.net) ?? [];
-  const prevOtherRevenueAccounts = prevRevenueAccounts.filter((acc) => isOtherRevenueAccount(acc.name));
+  const prevOtherRevenueAccounts = prevRevenueAccounts.filter((acc) => isOtherRevenue(acc));
   const operatingExpenseAccounts = expenseAccounts.filter(
     (acc) => !isCogsAccount(acc) && !isTaxExpenseAccount(acc.name) && !isOtherExpenseAccount(acc.name),
   );
@@ -172,8 +167,8 @@ export default function FinancialStatements() {
   const prevTotalBebanLain = prevOtherExpenseAccounts.reduce((sum, acc) => sum + acc.net, 0);
   const totalPajak = taxExpenseAccounts.reduce((sum, acc) => sum + acc.net, 0);
   const prevTotalPajak = prevTaxExpenseAccounts.reduce((sum, acc) => sum + acc.net, 0);
-  const labaKotor = totalPendapatan - totalHpp;
-  const prevLabaKotor = prevTotalPendapatan - prevTotalHpp;
+  const labaKotor = totalPendapatan - totalPendapatanLain - totalHpp;
+  const prevLabaKotor = prevTotalPendapatan - prevTotalPendapatanLain - prevTotalHpp;
   const labaUsaha = labaKotor - totalBebanUsaha;
   const prevLabaUsaha = prevLabaKotor - prevTotalBebanUsaha;
   const labaSebelumPajak = labaUsaha + (totalPendapatanLain - totalBebanLain);
@@ -239,7 +234,7 @@ export default function FinancialStatements() {
     const prevAccountMap = new Map(prevReport?.accounts.map((acc) => [acc.id, acc]) ?? []);
 
     // Pendapatan
-    addRow('Pendapatan', '11', fmtNum(totalPendapatan), fmtNum(prevTotalPendapatan), false);
+    addRow('Penjualan', '11', fmtNum(totalPendapatan - totalPendapatanLain), fmtNum(prevTotalPendapatan - prevTotalPendapatanLain), false);
     // HPP
     addRow('Harga Pokok Penjualan', '12', fmtNum(totalHpp), fmtNum(prevTotalHpp), false);
     y += 1;
@@ -251,11 +246,13 @@ export default function FinancialStatements() {
     doc.text('Beban Usaha', colPos, y);
     y += 5.5;
 
-    operatingExpenseAccounts.forEach((acc) => {
+    const comparableExpenses = [...operatingExpenseAccounts, ...prevOperatingExpenseAccounts
+      .filter(a => !operatingExpenseAccounts.some(current => current.id === a.id)).map(a => ({...a, net: 0}))];
+    comparableExpenses.forEach((acc) => {
       const prevNet = prevAccountMap.get(acc.id)?.net ?? 0;
       addRow(`${acc.name}`, '', fmtNum(acc.net), fmtNum(prevNet), false, 4);
     });
-    if (operatingExpenseAccounts.length === 0) {
+    if (comparableExpenses.length === 0) {
       addRow('Beban Umum dan Administrasi', '15', fmtNum(0), fmtNum(0), false, 4);
       addRow('Beban Penjualan', '13', fmtNum(0), fmtNum(0), false, 4);
     }

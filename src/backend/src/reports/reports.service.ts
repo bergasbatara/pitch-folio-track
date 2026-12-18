@@ -47,6 +47,7 @@ export class ReportsService {
     await this.assertMember(userId, companyId);
     const from = this.parseDate(fromStr);
     const to = this.parseDate(toStr);
+    if (from > to) throw new BadRequestException("Rentang tanggal tidak valid");
     const start = new Date(from);
     start.setUTCHours(0, 0, 0, 0);
     const end = new Date(to);
@@ -58,6 +59,7 @@ export class ReportsService {
     await this.assertMember(userId, companyId);
     const from = this.parseDate(fromStr);
     const to = this.parseDate(toStr);
+    if (from > to) throw new BadRequestException("Rentang tanggal tidak valid");
     const start = new Date(from);
     start.setUTCHours(0, 0, 0, 0);
     const end = new Date(to);
@@ -163,6 +165,7 @@ export class ReportsService {
 
     const from = this.parseDate(fromStr);
     const to = this.parseDate(toStr);
+    if (from > to) throw new BadRequestException("Rentang tanggal tidak valid");
     const start = new Date(from);
     start.setUTCHours(0, 0, 0, 0);
     const rangeEnd = new Date(to);
@@ -190,7 +193,9 @@ export class ReportsService {
       account.code === "6001" || this.hasKeywords(account.name, ["beban penyusutan", "penyusutan", "depresiasi", "amortisasi"]),
     );
 
-    const netSales = report.totals.revenue;
+    const otherIncome = report.accounts.filter(a => a.type === "revenue" &&
+      (a.code === DEFAULT_ACCOUNT_CODES.otherIncome || /lain|bunga/i.test(a.name))).reduce((sum, a) => sum + a.net, 0);
+    const netSales = report.totals.revenue - otherIncome;
     const netProfit = report.totals.netProfit;
     const grossProfit = netSales - costOfSales;
     const ebit = netProfit + taxExpense + interestExpense;
@@ -276,6 +281,7 @@ export class ReportsService {
       expense: 0,
     };
 
+    const openingLines: AccountSummary[] = [];
     let inventoryPurchases = 0;
     const purchaseSources = new Set(["purchase", "payable", "purchase_return", "purchase_cancellation", "payable_return", "payable_cancellation"]);
     const cashByEntry = new Map<string, number>();
@@ -289,6 +295,9 @@ export class ReportsService {
       const debit = Number(line.debit ?? 0);
       const credit = Number(line.credit ?? 0);
       const account = line.account;
+      if (line.entry?.source === "opening_balance_item_le") {
+        openingLines.push({ ...account, debit, credit, net: debit - credit });
+      }
       if (account.code === DEFAULT_ACCOUNT_CODES.inventory && purchaseSources.has(line.entry?.source ?? "")) {
         inventoryPurchases += debit - credit;
       }
@@ -307,7 +316,7 @@ export class ReportsService {
       existing.debit += debit;
       existing.credit += credit;
       existing.net =
-        account.normalBalance === "credit"
+        (account.type === "revenue" || (account.type !== "expense" && account.normalBalance === "credit"))
           ? existing.credit - existing.debit
           : existing.debit - existing.credit;
 
@@ -335,8 +344,8 @@ export class ReportsService {
       cashOut += Math.max(-net, 0);
     }
     for (const line of lines) {
-      if (line.account.code === DEFAULT_ACCOUNT_CODES.capital && cashByEntry.has(line.entryId) &&
-          (line.entry?.source === "cash_in" || line.entry?.source === "journal_reversal")) {
+      if (line.account.code === DEFAULT_ACCOUNT_CODES.capital && cashByEntry.get(line.entryId) &&
+          line.entry?.source !== "opening_balance_item_le") {
         capitalCash += Number(line.credit) - Number(line.debit);
       }
     }
@@ -361,6 +370,7 @@ export class ReportsService {
         inventoryPurchases,
         capitalCash,
       },
+      openingMovements: this.buildBalanceCategories(openingLines, 0),
       byType: totalsByType,
       accounts: Array.from(accountMap.values()).sort((a, b) => a.code.localeCompare(b.code)),
     };
@@ -408,7 +418,7 @@ export class ReportsService {
       existing.debit += debit;
       existing.credit += credit;
       existing.net =
-        account.normalBalance === "credit"
+        (account.type === "revenue" || (account.type !== "expense" && account.normalBalance === "credit"))
           ? existing.credit - existing.debit
           : existing.debit - existing.credit;
 
@@ -516,7 +526,7 @@ export class ReportsService {
   }
 
   private divide(numerator: number, denominator: number): number | null {
-    return denominator === 0 ? null : numerator / denominator;
+    return denominator <= 0 || !Number.isFinite(denominator) ? null : numerator / denominator;
   }
 
   private percentage(numerator: number, denominator: number): number | null {

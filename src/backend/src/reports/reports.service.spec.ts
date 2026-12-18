@@ -248,4 +248,32 @@ describe("ReportsService", () => {
       BadRequestException,
     );
   });
+
+  it("separates opening cash and signs contra-revenue by statement type", async () => {
+    const {service, prisma} = makeService();
+    prisma.companyMember.findUnique.mockResolvedValue({role: "owner"});
+    const account = {id:"c",code:"1001",name:"Kas",type:"asset",normalBalance:"debit"};
+    const entry = {source:"opening_balance_item_le"};
+    prisma.journalLine.findMany.mockResolvedValue([
+      {entryId:"opening",entry,account,debit:700,credit:0},
+      {entryId:"opening",entry,account:{...account,id:"m",code:"3001",type:"equity",name:"Modal"},debit:0,credit:700},
+      {entryId:"return",account:{...account,id:"r",code:"4099",type:"revenue",name:"Retur"},debit:50,credit:0},
+      {entryId:"return",account,debit:0,credit:50},
+    ]);
+    const result = await service.getRangeStatement("u","c","2026-01-01","2026-01-31");
+    expect(result.openingMovements.cash).toBe(700);
+    expect(result.totals).toMatchObject({netCash:650,capitalCash:0,revenue:-50});
+    expect(result.accounts.find(a=>a.id==="r")?.net).toBe(-50);
+  });
+
+  it("returns unavailable ratios for negative equity or zero sales and rejects reversed ranges", async () => {
+    const {service, prisma} = makeService();
+    prisma.companyMember.findUnique.mockResolvedValue({role:"owner"});
+    prisma.journalLine.findMany.mockResolvedValue([{debit:100,credit:0,
+      account:{id:"m",code:"3001",name:"Modal",type:"equity",normalBalance:"credit"}}]);
+    const ratios = await service.getFinancialRatios("u","c","2026-01-01","2026-01-31");
+    expect(ratios.profitability.roePct).toBeNull();
+    expect(ratios.profitability.netProfitMarginPct).toBeNull();
+    await expect(service.getRangeStatement("u","c","2026-02-01","2026-01-01")).rejects.toThrow(BadRequestException);
+  });
 });

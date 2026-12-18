@@ -112,11 +112,13 @@ export default function CashFlow() {
     return () => controller.abort();
   }, [company?.id, current, previous, from, to, prevFrom, prevTo, reportKey, toast]);
 
+  const cash = getCashFlowValues(report, startBalance?.categories ?? EMPTY_BALANCE, endBalance?.categories ?? EMPTY_BALANCE);
   const {
-    netIncome, depreciation, taxExpense, receivableEffect, inventoryEffect, prepaidEffect, otherAssetEffect,
+    netIncome, depreciation, receivableEffect, inventoryEffect, prepaidEffect, otherAssetEffect,
     workingCapitalEffect, netOperatingCashFlow, purchaseAsset, saleAsset, netInvesting, bankDebtPayment,
     capitalCash, bankDebtProceeds, netFinancing, beginningBalance, endingBalance, cashChange,
-  } = getCashFlowValues(report, startBalance?.categories ?? EMPTY_BALANCE, endBalance?.categories ?? EMPTY_BALANCE);
+  } = cash;
+  const prior = getCashFlowValues(prevReport, prevStartBalance?.categories ?? EMPTY_BALANCE, prevEndBalance?.categories ?? EMPTY_BALANCE);
   const {
     netIncome: prevNetIncome, depreciation: prevDepreciation, receivableEffect: prevReceivableEffect,
     inventoryEffect: prevInventoryEffect, prepaidEffect: prevPrepaidEffect, otherAssetEffect: prevOtherAssetEffect,
@@ -124,7 +126,7 @@ export default function CashFlow() {
     netInvesting: prevNetInvesting, bankDebtPayment: prevBankDebtPayment, bankDebtProceeds: prevBankDebtProceeds,
     capitalCash: prevCapitalCash, netFinancing: prevNetFinancing, beginningBalance: prevBeginningBalance, endingBalance: prevEndingBalance,
     cashChange: prevCashChange,
-  } = getCashFlowValues(prevReport, prevStartBalance?.categories ?? EMPTY_BALANCE, prevEndBalance?.categories ?? EMPTY_BALANCE);
+  } = prior;
 
   const exportToPDF = () => {
     const doc = new jsPDF('p', 'mm', 'a4');
@@ -188,18 +190,20 @@ export default function CashFlow() {
     addSectionHeader('Aktivitas Operasi');
     addRow('Laba/Rugi Bersih', fmtNum(netIncome), fmtNum(prevNetIncome), false, 4);
     addRow('Penyesuaian:', '', '', false, 4);
-    addRow('Akumulasi Penyusutan', fmtNum(depreciation), fmtNum(prevDepreciation), false, 8);
+    addRow('Beban Penyusutan', fmtNum(depreciation), fmtNum(prevDepreciation), false, 8);
     addRow('Kenaikan & Penurunan Kas', '', '', false, 4);
     addRow('Piutang Usaha', fmtNum(receivableEffect), fmtNum(prevReceivableEffect), false, 8);
     addRow('Persediaan', fmtNum(inventoryEffect), fmtNum(prevInventoryEffect), false, 8);
     addRow('Biaya Dibayar Dimuka (Down Payment)', fmtNum(prepaidEffect), fmtNum(prevPrepaidEffect), false, 8);
     addRow('Aset Lancar Lainnya', fmtNum(otherAssetEffect), fmtNum(prevOtherAssetEffect), false, 8);
+    addRow('Pajak dibayar di muka', fmtNum(cash.prepaidTaxEffect), fmtNum(prior.prepaidTaxEffect));
+    addRow('Utang usaha dan liabilitas lancar lainnya', fmtNum(cash.payableEffect + cash.liabilityEffect), fmtNum(prior.payableEffect + prior.liabilityEffect));
     addRow('Total Arus Kas Bersih Aktivitas Operasional', fmtNum(netOperatingCashFlow), fmtNum(prevOperatingCashFlow), true);
     y += 3;
 
     // Aktivitas Investasi
     addSectionHeader('Aktivitas Investasi');
-    addRow('Pembelian Aset', fmtNum(purchaseAsset), fmtNum(prevPurchaseAsset), false, 4);
+    addRow('Pembelian Aset', fmtNum(-purchaseAsset), fmtNum(-prevPurchaseAsset), false, 4);
     addRow('Penjualan Aset', fmtNum(saleAsset), fmtNum(prevSaleAsset), false, 4);
     addRow('Total Arus Kas Bersih Aktivitas Investasi', fmtNum(netInvesting), fmtNum(prevNetInvesting), true);
     y += 3;
@@ -207,8 +211,9 @@ export default function CashFlow() {
     // Aktivitas Pendanaan
     addSectionHeader('Aktivitas Pendanaan');
     addRow('Setoran Modal Neto', fmtNum(capitalCash), fmtNum(prevCapitalCash), false, 4);
-    addRow('Pembayaran Utang Bank', fmtNum(bankDebtPayment), fmtNum(prevBankDebtPayment), false, 4);
+    addRow('Pembayaran Utang Bank', fmtNum(-bankDebtPayment), fmtNum(-prevBankDebtPayment), false, 4);
     addRow('Penerimaan Utang Bank', fmtNum(bankDebtProceeds), fmtNum(prevBankDebtProceeds), false, 4);
+    addRow('Pembiayaan lainnya, neto', fmtNum(cash.financingProceeds - cash.financingPayment), fmtNum(prior.financingProceeds - prior.financingPayment));
     addRow('Total Arus Kas Bersih Aktivitas Pendanaan', fmtNum(netFinancing), fmtNum(prevNetFinancing), true);
     y += 4;
 
@@ -216,6 +221,8 @@ export default function CashFlow() {
     doc.setLineWidth(0.3);
     doc.line(marginL, y, pageW - marginR, y);
     y += 5;
+    addRow('Kas dari pencatatan saldo awal', fmtNum(cash.openingCash), fmtNum(prior.openingCash));
+    addRow('Selisih rekonsiliasi arus kas', fmtNum(cash.cashDifference), fmtNum(prior.cashDifference));
     addRow('Kenaikan Bersih Kas dan Setara Kas', fmtNum(cashChange), fmtNum(prevCashChange), true);
     addRow('Kas dan Setara Kas Pada Awal Periode', fmtNum(beginningBalance), fmtNum(prevBeginningBalance), false);
     addRow('Kas dan Setara Kas Pada Akhir Periode', fmtNum(endingBalance), fmtNum(prevEndingBalance), true);
@@ -266,6 +273,9 @@ export default function CashFlow() {
               {' · '}Saldo akhir {formatCurrency(prevEndingBalance)}
             </p>
 
+            <p className={cash.cashDifference ? 'text-amber-700' : 'text-emerald-700'}>
+              Kas akhir menurut arus kas {formatCurrency(cash.calculatedCash)} · Selisih dengan neraca {formatCurrency(cash.cashDifference)}
+            </p>
             {/* Summary Cards */}
             <div className="grid md:grid-cols-3 gap-4">
               <Card>
@@ -330,10 +340,10 @@ export default function CashFlow() {
                     <ArrowRight className="h-5 w-5 text-primary" />
                     <div>
                       <p className="font-medium">Penyesuaian Nonkas</p>
-                      <p className="text-sm text-muted-foreground">Penyusutan dan beban pajak yang belum menjadi arus kas</p>
+                      <p className="text-sm text-muted-foreground">Beban penyusutan periode berjalan</p>
                     </div>
                   </div>
-                  <span className="text-lg font-bold text-primary">{formatCurrency(depreciation + taxExpense)}</span>
+                  <span className="text-lg font-bold text-primary">{formatCurrency(depreciation)}</span>
                 </div>
 
                 <div className="border-t pt-4">

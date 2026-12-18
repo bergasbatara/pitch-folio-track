@@ -7,7 +7,8 @@ export type StatementAccount = {
 };
 
 export type StatementReport = {
-  totals: { capitalCash?: number; inventoryPurchases?: number; revenue: number; expense: number; netProfit: number };
+  openingMovements?: Categories;
+  totals: { netCash?: number; capitalCash?: number; inventoryPurchases?: number; revenue: number; expense: number; netProfit: number };
   accounts: StatementAccount[];
 };
 
@@ -36,7 +37,17 @@ function sumNamedAccounts(accounts: StatementAccount[] | undefined, keywords: st
 
 export function getCashFlowValues(report: StatementReport | null, start: Categories, end: Categories) {
   const netIncome = report?.totals.netProfit ?? 0;
-  const depreciation = sumNamedAccounts(report?.accounts, ['penyusutan']);
+  const depreciation = (report?.accounts ?? []).reduce((sum, a) =>
+    sum + (a.type === 'expense' && (a.code === '6001' || /penyusutan|depresiasi/i.test(a.name)) ? a.net : 0), 0);
+  const openingCash = report?.openingMovements?.cash ?? 0;
+  const beginningBalance = start.cash;
+  // Opening entries establish balances and are not operating, investing or financing flows.
+  if (report?.openingMovements) {
+    start = { ...start };
+    for (const key of Object.keys(EMPTY_BALANCE) as (keyof Categories)[]) {
+      start[key] += report.openingMovements[key] ?? 0;
+    }
+  }
   const taxExpense = sumNamedAccounts(report?.accounts, ['beban pajak', 'pph']);
   const receivableEffect = start.receivable - end.receivable;
   const inventoryEffect = start.inventory - end.inventory;
@@ -44,15 +55,20 @@ export function getCashFlowValues(report: StatementReport | null, start: Categor
   const prepaidTaxEffect = start.prepaidTax - end.prepaidTax;
   const otherAssetEffect = start.otherCurrentAssets - end.otherCurrentAssets;
   const payableEffect = end.payables - start.payables;
-  const workingCapitalEffect = receivableEffect + inventoryEffect + prepaidEffect + prepaidTaxEffect + otherAssetEffect + payableEffect;
+  const liabilityEffect = end.otherCurrentLiabilities - start.otherCurrentLiabilities;
+  const workingCapitalEffect = liabilityEffect + receivableEffect + inventoryEffect + prepaidEffect + prepaidTaxEffect + otherAssetEffect + payableEffect;
   const fixedAssetChange = end.fixedAssetsGross - start.fixedAssetsGross;
   const bankDebtChange = (end.bankDebtShort + end.bankDebtLong) - (start.bankDebtShort + start.bankDebtLong);
   const financingDebtChange = end.financingDebt - start.financingDebt;
 
+  const netOperatingCashFlow = netIncome + depreciation + workingCapitalEffect;
+  const netFinancing = bankDebtChange + financingDebtChange + (report?.totals.capitalCash ?? 0);
+  const calculatedCash = beginningBalance + openingCash + netOperatingCashFlow - fixedAssetChange + netFinancing;
   return {
+    openingCash, calculatedCash, cashDifference: end.cash - calculatedCash, liabilityEffect,
     netIncome, depreciation, taxExpense, receivableEffect, inventoryEffect, prepaidEffect,
     prepaidTaxEffect, otherAssetEffect, payableEffect, workingCapitalEffect,
-    netOperatingCashFlow: netIncome + depreciation + workingCapitalEffect,
+    netOperatingCashFlow,
     purchaseAsset: Math.max(fixedAssetChange, 0),
     saleAsset: Math.max(-fixedAssetChange, 0),
     netInvesting: -fixedAssetChange,
@@ -61,10 +77,10 @@ export function getCashFlowValues(report: StatementReport | null, start: Categor
     financingPayment: Math.max(-financingDebtChange, 0),
     financingProceeds: Math.max(financingDebtChange, 0),
     capitalCash: report?.totals.capitalCash ?? 0,
-    netFinancing: bankDebtChange + financingDebtChange + (report?.totals.capitalCash ?? 0),
-    beginningBalance: start.cash,
+    netFinancing,
+    beginningBalance,
     endingBalance: end.cash,
-    cashChange: end.cash - start.cash,
+    cashChange: end.cash - beginningBalance,
   };
 }
 
@@ -81,18 +97,27 @@ export function getEquityValues(report: Pick<StatementReport, 'totals'> | null, 
   };
 }
 
+export const isCogsAccount = (a: {code: string; name: string}) =>
+  a.code === '5002' || /\bhpp\b|harga pokok|cost of goods sold/i.test(a.name);
+export const isOtherRevenue = (a: {code: string; name: string}) =>
+  a.code === '4002' || /lain|bunga/i.test(a.name);
+
 export function getCogsValues(report: StatementReport | null, start: Categories, end: Categories) {
   const expenses = report?.accounts.filter((account) => account.type === 'expense');
   const purchasedValue = report?.totals.inventoryPurchases ?? sumNamedAccounts(expenses, ['pembelian']);
   const reportedCogs = (expenses ?? []).reduce((sum, account) =>
-    sum + (account.code === '5002' || /\bhpp\b|harga pokok penjualan/i.test(account.name) ? account.net : 0), 0);
+    sum + (isCogsAccount(account) ? account.net : 0), 0);
   const beginningInventory = start.inventory;
   const endingInventory = end.inventory;
-  const cogs = report?.totals.inventoryPurchases != null ? reportedCogs : reportedCogs || (beginningInventory + purchasedValue - endingInventory);
-  const totalRevenue = report?.totals.revenue ?? 0;
+  const openingInventory = report?.openingMovements?.inventory ?? 0;
+  const impliedCogs = beginningInventory + openingInventory + purchasedValue - endingInventory;
+  const cogs = reportedCogs;
+  const otherRevenue = (report?.accounts ?? []).filter(a => a.type === 'revenue' && isOtherRevenue(a))
+    .reduce((total,a) => total + a.net, 0);
+  const totalRevenue = (report?.totals.revenue ?? 0) - otherRevenue;
   const grossProfit = totalRevenue - cogs;
   return {
-    beginningInventory, endingInventory, purchasedValue, reportedCogs,
+    beginningInventory, endingInventory, purchasedValue, reportedCogs, openingInventory, impliedCogs, inventoryDifference: impliedCogs - cogs,
     cogs, totalRevenue, grossProfit,
     grossProfitMargin: totalRevenue > 0 ? grossProfit / totalRevenue * 100 : 0,
   };

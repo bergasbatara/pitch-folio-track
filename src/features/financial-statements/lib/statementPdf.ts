@@ -206,8 +206,8 @@ export function createCompleteStatementPdf(company: string, dates: ComparativeDa
   const previousCash = getCashFlowValues(previous.report, previous.opening.categories, previous.closing.categories);
   const cashRow = (label: string, key: keyof typeof cash, kind?: Row['kind']): Row =>
     ({ label, current: cash[key], previous: previousCash[key], kind });
-  const cashReconciliation = cash.cashChange - cash.netOperatingCashFlow - cash.netInvesting - cash.netFinancing;
-  const previousCashReconciliation = previousCash.cashChange - previousCash.netOperatingCashFlow - previousCash.netInvesting - previousCash.netFinancing;
+  const cashReconciliation = cash.cashDifference;
+  const previousCashReconciliation = previousCash.cashDifference;
   doc.addPage();
   writeSection(doc, company, 'Laporan Arus Kas', dates, [
     { label: 'Aktivitas Operasi', kind: 'heading' },
@@ -222,6 +222,7 @@ export function createCompleteStatementPdf(company: string, dates: ComparativeDa
     ...(cashReconciliation || previousCashReconciliation ? [{
       label: 'Selisih Rekonsiliasi Arus Kas', current: cashReconciliation, previous: previousCashReconciliation, note: '6',
     }] : []),
+    cashRow('Kas dari pencatatan saldo awal', 'openingCash'),
     cashRow('Perubahan Kas Bersih', 'cashChange', 'total'),
     cashRow('Kas Awal Periode', 'beginningBalance'),
     cashRow('Kas Akhir Periode', 'endingBalance', 'total'),
@@ -273,9 +274,11 @@ export function createCompleteStatementPdf(company: string, dates: ComparativeDa
     doc.addPage();
     writeSection(doc, company, 'Lampiran Harga Pokok Penjualan', dates, [
       cogsRow('Persediaan Awal', 'beginningInventory'),
+      cogsRow('Pencatatan saldo awal', 'openingInventory'),
       cogsRow('Pembelian Bersih', 'purchasedValue'),
       cogsRow('Persediaan Akhir', 'endingInventory'),
       ...(cogs.reportedCogs || previousCogs.reportedCogs ? [cogsRow('HPP dari Jurnal Beban', 'reportedCogs')] : []),
+      cogsRow('Selisih persediaan terhadap HPP jurnal', 'inventoryDifference'),
       cogsRow('Harga Pokok Penjualan', 'cogs', 'total'),
       cogsRow('Pendapatan', 'totalRevenue'),
       cogsRow('Laba (Rugi) Kotor', 'grossProfit', 'total'),

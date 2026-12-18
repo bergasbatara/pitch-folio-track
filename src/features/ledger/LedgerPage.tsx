@@ -1,3 +1,4 @@
+import { ExportTable } from '@/features/financial-statements/components/ExportTable';
 import { useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { MainLayout } from '@/components/layout/MainLayout';
@@ -38,6 +39,21 @@ function Report({ companyId, trial }: { companyId: string; trial: boolean }) {
   return <div className="space-y-5">
     <div className="flex flex-wrap items-center justify-between gap-3">
       <h1 className="page-title">{trial ? 'Neraca Saldo' : 'Buku Besar'}</h1>
+      {!invalid && !error && !loadError && !loading && !isLoading && row &&
+        <ExportTable name={(trial ? 'Neraca_saldo' : 'Buku_besar_' + row.account.code) + '_' + from + '_' + to}
+          rows={() => trial ? [
+            ['Neraca saldo (Rp)', from, to], ['Akun', ...columns],
+            ...rows.map(r => [r.account.code + ' ' + r.account.name, splitBalance(r.opening).debit, splitBalance(r.opening).credit,
+              r.debit, r.credit, splitBalance(r.closing).debit, splitBalance(r.closing).credit]),
+            ['Total', ...total],
+          ] : [
+            ['Buku besar (Rp) · ' + row.account.code + ' ' + row.account.name, from, to],
+            ['Uraian', 'Tanggal', 'Debit', 'Kredit', 'Saldo (D positif)', 'ID jurnal'],
+            ['Saldo awal', '', '', '', row.opening],
+            ...row.lines.map(l => [l.memo || l.entry.memo || getJournalSourceLabel(l.entry.source),
+              l.entry.date.slice(0,10), l.debit, l.credit, l.balance, l.entry.id]),
+            ['Mutasi dan saldo akhir', '', row.debit, row.credit, row.closing],
+          ]} />}
       <Link className="text-sm text-primary underline" to={(trial ? '/buku-besar?' : '/neraca-saldo?')+params.toString()}>
         {trial ? 'Buka Buku Besar' : 'Buka Neraca Saldo'}
       </Link>
