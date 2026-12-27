@@ -1,10 +1,5 @@
-import { FeaturePlaceholder } from '../components/FeaturePlaceholder';
+import { AnalysisPage } from '../components/Analysis';
 
 export default function FinancialModeling() {
-  return (
-    <FeaturePlaceholder
-      title="Modeling & Proyeksi Keuangan"
-      description="Bangun model keuangan dan proyeksi multi-skenario."
-    />
-  );
+  return <AnalysisPage mode="forecast" />;
 }

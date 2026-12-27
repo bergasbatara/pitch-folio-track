@@ -1,3 +1,4 @@
+import bcrypt from 'bcrypt';
 import { NestFactory } from '@nestjs/core';
 import { ValidationPipe } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
@@ -12,6 +13,7 @@ import { PurchasesService } from '../src/purchases/purchases.service';
 async function test() {
   if (!process.env.TRADE_TEST_DATABASE_URL)
     throw Error('Use disposable database');
+  process.env.CONSULTATION_EMAIL = '';
   process.env.DATABASE_URL = process.env.TRADE_TEST_DATABASE_URL;
   process.env.JWT_ACCESS_SECRET = randomUUID();
   process.env.JWT_REFRESH_SECRET = randomUUID();
@@ -207,6 +209,64 @@ async function test() {
       .set('Authorization', token(owner))
       .expect(200);
     await get(base + '/products', invitee).expect(403);
+    const report = (path: string, u = owner) =>
+      get(base + '/reports/' + path + '?month=' + month, u);
+    await report('insights').expect(200);
+    await report('trends').expect(403);
+    for (const planId of ['professional', 'premium']) {
+      await db.plan.upsert({
+        where: { id: planId },
+        update: {},
+        create: {
+          id: planId,
+          name: planId,
+          period: 'monthly',
+          price: 1,
+          currency: 'IDR',
+          features: [],
+        },
+      });
+      await db.subscription.update({ where: { companyId }, data: { planId } });
+      const trend = await report('trends').expect(200);
+      assert.equal(trend.body.length, 12);
+      const draft = await report('audit-draft').expect(200);
+      assert.ok(draft.body.debit > 0);
+      assert.equal(draft.body.debit, draft.body.credit);
+      assert.equal(draft.body.profit, trend.body[11].profit);
+      await report('forecast').expect(planId === 'premium' ? 200 : 403);
+      await report('advanced').expect(planId === 'premium' ? 200 : 403);
+      await report('advanced', other).expect(403);
+      await post(base + '/reports/consultation', {
+        question: 'How to prepare financial statements?',
+      }).expect(planId === 'premium' ? 503 : 403);
+    }
+    await get(base + '/reports/trends?month=2026-13').expect(400);
+    const password = 'Valid123!' + randomUUID();
+    await db.user.update({
+      where: { id: other.id },
+      data: { password: await bcrypt.hash(password, 4) },
+    });
+    const credentials = { email: other.email, password };
+    await http.post('/auth/login').send(credentials).expect(201);
+    assert.equal(
+      (await get('/auth/history', other).expect(200)).body.length,
+      1,
+    );
+    assert.equal((await get('/auth/history').expect(200)).body.length, 0);
+    await post(
+      '/auth/deactivate',
+      { password: 'wrong', confirmation: 'NONAKTIF' },
+      other,
+    ).expect(409);
+    const bearer = token(other);
+    await post(
+      '/auth/deactivate',
+      { password, confirmation: 'NONAKTIF' },
+      other,
+    ).expect(201);
+    await http.get('/auth/history').set('Authorization', bearer).expect(401);
+    await http.post('/auth/login').send(credentials).expect(401);
+    console.log('Plan access, ledger analysis and account controls passed');
     console.log(
       'Company access, invites, atomic imports, VAT journals, returns and withholding passed',
     );

@@ -1,4 +1,5 @@
-import { Injectable } from "@nestjs/common";
+import { PrismaService } from "../prisma/prisma.service";
+import { Injectable, UnauthorizedException } from "@nestjs/common";
 import { PassportStrategy } from "@nestjs/passport";
 import { ExtractJwt, Strategy } from "passport-jwt";
 import { ConfigService } from "@nestjs/config";
@@ -7,7 +8,7 @@ import { getJwtKid, parseJwtKeys } from "./jwt-keys";
 
 @Injectable()
 export class JwtStrategy extends PassportStrategy(Strategy) {
-  constructor(configService: ConfigService) {
+  constructor(configService: ConfigService, private readonly db: PrismaService) {
     const accessKeys = parseJwtKeys(
       configService.get<string>("JWT_ACCESS_KEYS"),
       configService.get<string>("JWT_ACCESS_SECRET"),
@@ -30,7 +31,10 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     });
   }
 
-  validate(payload: JwtPayload) {
+  async validate(payload: JwtPayload) {
+    if (!payload.sub) throw new UnauthorizedException();
+    const account = await this.db.user.findUnique({ where: { id: payload.sub }, select: { deactivatedAt: true } });
+    if (!account || account.deactivatedAt) throw new UnauthorizedException();
     return payload;
   }
 }

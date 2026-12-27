@@ -137,3 +137,9 @@ The import screen exports selected datasets only. Keep automated encrypted Postg
 2. Restore the chosen snapshot into an isolated instance with outbound integrations disabled. Check the schema version, company boundaries, journal balance, receivables, payables and inventory against known totals.
 3. For a single company, reconcile affected records separately to protect other tenants. Review changes since the recovery point and obtain approval before applying repairs.
 4. Verify totals and access controls again, document the recovery point and any lost writes, then resume service and monitor errors.
+
+### Paid reports and account controls
+
+Apply the account status migration before starting the new API and regenerate the Prisma client. Set `CONSULTATION_EMAIL` to the monitored team mailbox and configure SMTP and `MAIL_FROM`. Test delivery in staging. SMTP acceptance does not guarantee inbox delivery. Consultation requests contain the company ID, member email and question. No ledger attachments are included.
+
+Login history starts with this release and follows audit retention. Deactivation blocks login, refresh and authenticated requests across all companies. It preserves memberships, subscriptions and records. Before restoring access, verify identity, check company ownership, ensure prior access tokens have expired, and invalidate outstanding password reset and refresh tokens. There is no self-service reactivation.

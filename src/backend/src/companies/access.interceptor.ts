@@ -45,6 +45,7 @@ export function allowed(
   const read = method === 'GET' || method === 'HEAD';
   if (module === 'select' && method === 'POST') return true;
   if (read && (!module || module === 'subscription')) return true;
+  if (role === 'accountant' && module === 'reports' && action === 'consultation' && method === 'POST') return true;
   if (role === 'accountant')
     return read
       ? finance.includes(module)

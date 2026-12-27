@@ -1,3 +1,4 @@
+import { Equals, IsString, Length } from "class-validator";
 import { Body, Controller, Get, Patch, Post, Req, Res, UseGuards, UnauthorizedException } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { Throttle } from "@nestjs/throttler";
@@ -12,6 +13,11 @@ import { ChangePasswordDto } from "./dto/change-password.dto";
 import { ForgotPasswordDto } from "./dto/forgot-password.dto";
 import { ResetPasswordDto } from "./dto/reset-password.dto";
 import { JwtAuthGuard } from "./jwt-auth.guard";
+
+class DeactivateDto {
+  @IsString() @Length(1, 256) password!: string;
+  @Equals("NONAKTIF") confirmation!: string;
+}
 
 type CookieSameSite = "lax" | "none";
 
@@ -30,10 +36,25 @@ export class AuthController {
     return { user: result.user, csrfToken };
   }
 
+  @UseGuards(JwtAuthGuard)
+  @Get("history")
+  history(@Req() req: { user: { sub: string } }) {
+    return this.authService.history(req.user.sub);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Throttle({ default: { limit: 5, ttl: 60000 } })
+  @Post("deactivate")
+  async deactivate(@Req() req: { user: { sub: string } }, @Body() dto: DeactivateDto, @Res({ passthrough: true }) res: Response) {
+    const result = await this.authService.deactivate(req.user.sub, dto.password);
+    this.clearAuthCookies(res);
+    return result;
+  }
+
   @Post("login")
   @Throttle({ default: { limit: 5, ttl: 60 } })
   async login(@Body() dto: LoginDto, @Res({ passthrough: true }) res: Response) {
-    const result = await this.authService.login(dto);
+    const result = await this.authService.login(dto, res.req?.get("user-agent"));
     const csrfToken = this.setAuthCookies(res, result.accessToken, result.refreshToken);
     return { user: result.user, csrfToken };
   }

@@ -1,10 +1,5 @@
-import { FeaturePlaceholder } from '../components/FeaturePlaceholder';
+import { AnalysisPage } from '../components/Analysis';
 
 export default function AdvancedAnalysis() {
-  return (
-    <FeaturePlaceholder
-      title="Analisis Keuangan Lanjutan"
-      description="Analisis mendalam dengan benchmarking industri dan deep-dive metrik."
-    />
-  );
+  return <AnalysisPage mode="advanced" />;
 }

@@ -165,6 +165,7 @@ export async function createE2EApp(state: E2EState): Promise<{
   };
 
   const prismaService = {
+    user: { findUnique: jest.fn(async () => ({ deactivatedAt: null })) },
     companyMember: { findUnique: jest.fn(async ({where}) => where.userId_companyId.userId === state.userId && where.userId_companyId.companyId === state.companyId ? {role:'owner'} : null) },
     subscription: {
       findUnique: jest.fn(async () => ({

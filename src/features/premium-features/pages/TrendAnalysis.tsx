@@ -1,10 +1,5 @@
-import { FeaturePlaceholder } from '../components/FeaturePlaceholder';
+import { AnalysisPage } from '../components/Analysis';
 
 export default function TrendAnalysis() {
-  return (
-    <FeaturePlaceholder
-      title="Analisis Tren"
-      description="Pantau tren kinerja keuangan dari periode ke periode."
-    />
-  );
+  return <AnalysisPage mode="trends" />;
 }

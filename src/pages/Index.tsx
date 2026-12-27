@@ -1,3 +1,4 @@
+import { Analysis } from '@/features/premium-features/components/Analysis';
 import { useDashboardLedger } from '@/features/dashboard/useDashboardLedger';
 import { MainLayout } from '@/components/layout/MainLayout';
 import { useSales } from '@/features/sales';
@@ -108,12 +109,7 @@ export default function Index() {
         </TabsContent>
 
         <TabsContent value="insight" className="mt-6">
-          <div className="flex items-center justify-center h-[400px] text-muted-foreground">
-            <div className="text-center">
-              <p className="text-lg font-medium mb-2">Fitur Insight Segera Hadir</p>
-              <p className="text-sm">Analisis bisnis cerdas untuk membantu keputusan Anda</p>
-            </div>
-          </div>
+          {company?.id && <Analysis id={company.id} mode="insights" />}
         </TabsContent>
       </Tabs>
     </MainLayout>

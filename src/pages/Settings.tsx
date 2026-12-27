@@ -1,3 +1,4 @@
+import { LoginHistory, Deactivate } from '@/features/auth/components/AccountSecurity';
 import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { MainLayout } from '@/components/layout/MainLayout';
@@ -15,17 +16,6 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Separator } from '@/components/ui/separator';
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-  AlertDialogTrigger,
-} from '@/components/ui/alert-dialog';
 import {
   Bell,
   CheckCircle2,
@@ -623,12 +613,11 @@ export default function SettingsPage() {
                     Riwayat Login
                   </CardTitle>
                 <CardDescription>
-                    Ringkasan histori login dan manajemen sesi lintas perangkat.
+                    Maksimal 20 login berhasil terbaru selama masa penyimpanan.
                   </CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-3 text-sm text-muted-foreground">
-                  <p>Fitur login history dan logout semua perangkat belum tersedia di backend saat ini.</p>
-                  <p>Batch berikutnya bisa menambahkan tabel sesi, waktu login terakhir, IP login, dan revoke refresh token per perangkat.</p>
+                  <LoginHistory />
                 </CardContent>
               </Card>
             </div>
@@ -903,32 +892,11 @@ export default function SettingsPage() {
                   Zona Berisiko
                 </CardTitle>
                 <CardDescription>
-                  Aksi permanen sebaiknya diproteksi dan hanya diaktifkan setelah backend siap.
+                  Nonaktifkan akses akun tanpa menghapus data perusahaan.
                 </CardDescription>
               </CardHeader>
               <CardContent className="flex flex-wrap items-center justify-between gap-4">
-                <div className="max-w-2xl text-sm text-muted-foreground">
-                  Fitur deaktifkan akun / hapus akun belum tersedia di backend. Tombol di bawah ini
-                  sengaja belum melakukan penghapusan permanen agar tidak merusak data produksi.
-                </div>
-                <AlertDialog>
-                  <AlertDialogTrigger asChild>
-                    <Button variant="destructive">Deaktifkan Akun</Button>
-                  </AlertDialogTrigger>
-                  <AlertDialogContent>
-                    <AlertDialogHeader>
-                      <AlertDialogTitle>Fitur belum tersedia</AlertDialogTitle>
-                      <AlertDialogDescription>
-                        Backend untuk deaktivasi atau penghapusan akun belum diimplementasikan.
-                        Kalau Anda mau, saya bisa bantu bangun alur deactivation yang aman berikutnya.
-                      </AlertDialogDescription>
-                    </AlertDialogHeader>
-                    <AlertDialogFooter>
-                      <AlertDialogCancel>Tutup</AlertDialogCancel>
-                      <AlertDialogAction onClick={() => undefined}>Mengerti</AlertDialogAction>
-                    </AlertDialogFooter>
-                  </AlertDialogContent>
-                </AlertDialog>
+                <Deactivate />
               </CardContent>
             </Card>
           </TabsContent>

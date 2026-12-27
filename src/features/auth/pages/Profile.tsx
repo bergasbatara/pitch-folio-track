@@ -1,3 +1,4 @@
+import { LoginHistory, Deactivate } from '../components/AccountSecurity';
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
@@ -283,6 +284,11 @@ export function ProfilePage() {
             </form>
           </CardContent>
         </Card>
+        <section className="space-y-4 rounded-xl border p-4">
+          <h2 className="font-semibold">Riwayat Login</h2>
+          <LoginHistory />
+          <Deactivate />
+        </section>
       </div>
     </MainLayout>
   );

@@ -7,7 +7,7 @@ import {
 import { Observable, tap } from "rxjs";
 import { AuditService } from "./audit.service";
 
-const SENSITIVE_KEYS = ["password", "refreshToken", "accessToken", "token"];
+const SENSITIVE_KEYS = ["question", "password", "refreshToken", "accessToken", "token"];
 
 const redact = (value: unknown): unknown => {
   if (Array.isArray(value)) {

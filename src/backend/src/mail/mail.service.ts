@@ -41,6 +41,18 @@ export class MailService {
     return true;
   }
 
+  async consult(companyId: string, email: string, question: string) {
+    const to = this.configService.get<string>("CONSULTATION_EMAIL");
+    const transport = this.getTransporter();
+    if (!to || !transport) return false;
+    const receipt = await transport.sendMail({
+      from: this.configService.get<string>("MAIL_FROM") ?? "no-reply@localhost",
+      to, replyTo: email, subject: "Konsultasi prioritas",
+      text: [companyId, email, "", question].join("\n"),
+    });
+    return receipt.accepted.length > 0;
+  }
+
   private getTransporter() {
     if (this.transporter) {
       return this.transporter;

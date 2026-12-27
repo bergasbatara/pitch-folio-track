@@ -65,11 +65,31 @@ export class AuthService {
     };
   }
 
-  async login(dto: LoginDto) {
+  history(userId: string) {
+    return this.prisma.auditLog.findMany({
+      where: { userId, action: "login_success" }, orderBy: { createdAt: "desc" },
+      take: 20, select: { id: true, createdAt: true, userAgent: true },
+    });
+  }
+
+  async deactivate(userId: string, password: string) {
+    const user = await this.prisma.user.findUnique({ where: { id: userId } });
+    if (!user || !await bcrypt.compare(password, user.password)) {
+      throw new ConflictException("Kata sandi tidak sesuai");
+    }
+    const result = await this.prisma.user.updateMany({
+      where: { id: userId, password: user.password, deactivatedAt: null },
+      data: { deactivatedAt: new Date(), refreshTokenHash: null, refreshTokenJti: null },
+    });
+    if (!result.count) throw new ConflictException("Status akun berubah");
+    return { success: true };
+  }
+
+  async login(dto: LoginDto, userAgent?: string) {
     const user = await this.prisma.user.findUnique({
       where: { email: dto.email },
     });
-    if (!user) {
+    if (!user || user.deactivatedAt) {
       throw new UnauthorizedException("Invalid credentials");
     }
     const now = Date.now();
@@ -87,6 +107,7 @@ export class AuthService {
       throw new UnauthorizedException("Invalid credentials");
     }
     await this.clearLockout(user.id);
+    await this.auditService.log({ userId: user.id, action: "login_success", userAgent: userAgent?.slice(0, 240) });
     const tokens = await this.issueTokens(user.id, user.email);
     await this.storeRefreshToken(user.id, tokens.refreshToken);
     return {
@@ -131,7 +152,7 @@ export class AuthService {
     const user = await this.prisma.user.findUnique({
       where: { id: payload.sub },
     });
-    if (!user || !user.refreshTokenHash) {
+    if (!user || user.deactivatedAt || !user.refreshTokenHash) {
       throw new UnauthorizedException("Invalid refresh token");
     }
     // If we have a stored jti, enforce exact token match to prevent "old token still works" cases.
@@ -233,7 +254,7 @@ export class AuthService {
     const user = await this.prisma.user.findUnique({
       where: { email: dto.email },
     });
-    if (!user) {
+    if (!user || user.deactivatedAt) {
       return { success: true };
     }
 
@@ -283,7 +304,7 @@ export class AuthService {
         user: true,
       },
     });
-    if (!record) {
+    if (!record || record.user.deactivatedAt) {
       throw new UnauthorizedException("Invalid or expired reset token");
     }
 
