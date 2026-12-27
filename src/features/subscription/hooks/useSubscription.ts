@@ -16,6 +16,7 @@ interface SubscriptionResponse {
 }
 
 export function useSubscription(companyId?: string) {
+  const [loadedCompany, setLoadedCompany] = useState<string>();
   const [plans, setPlans] = useState<SubscriptionPlan[]>([]);
   const [subscription, setSubscription] = useState<UserSubscription | null>(null);
   const { isLoading, isMutating, error, runLoad, runMutate } = useAsyncStatus();
@@ -29,16 +30,20 @@ export function useSubscription(companyId?: string) {
         setPlans(data);
       });
     };
-    loadPlans();
+    void loadPlans().catch(() => undefined);
   }, [runLoad]);
 
   useEffect(() => {
+    let active = true;
+    setSubscription(null);
+    setLoadedCompany(undefined);
     const loadSubscription = async () => {
       if (!companyId) return;
       await runLoad(async () => {
         const data = await fetchJson<SubscriptionResponse | null>(`/companies/${companyId}/subscription`, {
           method: 'GET',
         });
+        if (!active) return;
         if (!data) {
           setSubscription(null);
           return;
@@ -51,7 +56,10 @@ export function useSubscription(companyId?: string) {
         });
       });
     };
-    loadSubscription();
+    void loadSubscription().catch(() => undefined).finally(() => {
+      if (active) setLoadedCompany(companyId);
+    });
+    return () => { active = false; };
   }, [companyId, runLoad]);
 
   const subscribe = useCallback(async (planId: string) => {
@@ -100,7 +108,7 @@ export function useSubscription(companyId?: string) {
   return {
     plans,
     subscription,
-    isLoading,
+    isLoading: isLoading || loadedCompany !== companyId,
     isMutating,
     error,
     subscribe,

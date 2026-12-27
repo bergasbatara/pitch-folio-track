@@ -73,7 +73,7 @@ function Report({ companyId, trial }: { companyId: string; trial: boolean }) {
           {balanced ? 'Saldo awal, mutasi, dan saldo akhir seimbang.' : 'Debit dan kredit berbeda. Periksa jurnal sumber.'}
         </p>
         {!!suspense && <p role="alert" className="text-amber-700">Saldo sementara 3999 masih {balance(suspense)}. <Link className="underline" to="/liabilitas-ekuitas">Periksa saldo awal</Link></p>}
-        <div className="overflow-x-auto rounded-xl border bg-card"><table className="w-full text-sm">
+        <div className="overflow-x-auto rounded-xl border bg-card" tabIndex={0} role="region" aria-label="Mutasi akun · geser untuk melihat seluruh kolom"><table className="w-full text-sm">
           <thead><tr><th className="p-3 text-left">Akun</th>{columns.map(c => <th className={cell} key={c}>{c}</th>)}</tr></thead>
           <tbody>{rows.map(r => {
             const open = splitBalance(r.opening), close = splitBalance(r.closing);
@@ -84,7 +84,7 @@ function Report({ companyId, trial }: { companyId: string; trial: boolean }) {
           })}</tbody>
           <tfoot><tr className="border-t bg-muted font-semibold"><td className="p-3">Total</td>{total.map((v,i) => <td className={cell} key={i}>{amount(v)}</td>)}</tr></tfoot>
         </table></div>
-      </> : <div className="overflow-x-auto rounded-xl border bg-card"><table className="w-full text-sm">
+      </> : <div className="overflow-x-auto rounded-xl border bg-card" tabIndex={0} role="region" aria-label="Mutasi akun · geser untuk melihat seluruh kolom"><table className="w-full text-sm">
         <thead><tr><th className="p-3 text-left">Tanggal</th><th className="p-3 text-left">Jurnal</th>{['Debit','Kredit','Saldo'].map(v => <th key={v} className={cell}>{v}</th>)}</tr></thead>
         <tbody>
           <tr className="border-t bg-muted"><td colSpan={4} className="p-3">Saldo awal</td><td className={cell}>{balance(row.opening)}</td></tr>

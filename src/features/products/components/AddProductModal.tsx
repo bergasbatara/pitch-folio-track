@@ -63,7 +63,7 @@ export function AddProductModal({ isOpen, onClose, onSubmit, editingProduct }: A
           </DialogTitle>
         </DialogHeader>
         <form onSubmit={handleSubmit} className="space-y-4">
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-2">
               <Label htmlFor="code">Kode Produk</Label>
               <Input
@@ -107,7 +107,7 @@ export function AddProductModal({ isOpen, onClose, onSubmit, editingProduct }: A
             </Select>
           </div>
 
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-2">
               <Label htmlFor="buyPrice">Harga Beli (Rp)</Label>
               <Input
@@ -155,7 +155,7 @@ export function AddProductModal({ isOpen, onClose, onSubmit, editingProduct }: A
           </div>
 
           {!editingProduct && formData.stock > 0 && <p className="text-sm text-muted-foreground">
-            Nilai stok awal Rp{(formData.stock * (formData.buyPrice ?? 0)).toLocaleString('id-ID')} akan dijurnal ke 1201 dan 3999 hari ini. Jangan catat dua kali.
+            Nilai stok awal Rp {(formData.stock * (formData.buyPrice ?? 0)).toLocaleString('id-ID')} akan dijurnal ke 1201 dan 3999 hari ini. Jangan catat dua kali.
           </p>}
           {editingProduct && editingProduct.inventoryValue === null && editingProduct.stock > 0 && editingProduct.type !== 'jasa' && (
             <div className="space-y-2">
@@ -165,7 +165,7 @@ export function AddProductModal({ isOpen, onClose, onSubmit, editingProduct }: A
               <p className="text-sm text-muted-foreground">Khusus pemilik. Rekonsiliasi jurnal terlebih dahulu. Nilai ini ditetapkan sekali tanpa membuat jurnal baru.</p>
             </div>
           )}
-          <div className="flex justify-end gap-2 pt-4">
+          <div className="flex flex-wrap justify-end gap-2 pt-4">
             <Button type="button" variant="outline" onClick={onClose}>
               Batal
             </Button>

@@ -44,16 +44,16 @@ describe("AuthContext", () => {
   });
 
   it("logs in and logs out", async () => {
-    const fetchMock = vi
-      .fn()
-      .mockResolvedValueOnce({ ok: true, json: async () => ({}) })
-      .mockResolvedValueOnce({ ok: false, json: async () => ({ message: "Unauthorized" }), status: 401 })
-      .mockResolvedValueOnce({ ok: false, json: async () => ({ message: "Unauthorized" }), status: 401 })
-      .mockResolvedValueOnce({
-        ok: true,
-        json: async () => ({ user: { id: "u1", email: "user@test.com", name: "User" } }),
-      })
-      .mockResolvedValueOnce({ ok: true, json: async () => ({ success: true }) });
+    const fetchMock = vi.fn(async (url: string, options: RequestInit) => {
+      const path = new URL(url).pathname;
+      if (path.endsWith('/csrf')) return Response.json({ csrfToken: 'test-token' });
+      if (options.method === 'POST') {
+        expect(new Headers(options.headers).get('x-csrf-token')).toBe('test-token');
+      }
+      if (path.endsWith('/login')) return Response.json({ user: { id: 'u1', email: 'user@test.com', name: 'User' } });
+      if (path.endsWith('/logout')) return Response.json({ success: true });
+      return Response.json({message: 'Unauthorized'}, {status: 401});
+    });
     vi.stubGlobal("fetch", fetchMock);
 
     render(
@@ -76,5 +76,7 @@ describe("AuthContext", () => {
     });
 
     expect(screen.getByTestId("user").textContent).toBe("none");
+    await waitFor(() => expect(fetchMock.mock.calls.map(([url]) => new URL(url).pathname.split('/').pop()))
+      .toEqual(['csrf', 'me', 'csrf', 'refresh', 'csrf', 'login', 'csrf', 'logout']));
   });
 });

@@ -1,3 +1,6 @@
+import { useEffect, useState } from 'react';
+import { Sheet, SheetContent, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
+import { Menu } from 'lucide-react';
 import { BrandMark } from '@/components/BrandMark';
 import { brand } from '@/lib/brand';
 import { Wallet, LayoutDashboard, TrendingUp, TrendingDown, Package, ShoppingCart, ShoppingBag, FileText, Settings, Plus, LogOut, User, Scale, ArrowRight, Calculator, CreditCard, BookOpen, Crown, Users, Truck, Building2, Receipt, ListTree, BookMarked, Lock, FileCheck, PieChart, LineChart, Sparkles, Brain, Headphones } from 'lucide-react';
@@ -33,7 +36,7 @@ const sections: NavSection[] = [
     items: [
       { name: 'Produk', href: '/products', icon: Package },
       { name: 'Pelanggan', href: '/pelanggan', icon: Users },
-      { name: 'Supplier', href: '/supplier', icon: Truck },
+      { name: 'Pemasok', href: '/supplier', icon: Truck },
     ],
   },
   {
@@ -41,7 +44,7 @@ const sections: NavSection[] = [
     items: [
       { name: 'Kas & Bank', href: '/kas-bank', icon: Wallet },
       { name: 'Piutang', href: '/piutang', icon: TrendingUp },
-      { name: 'Hutang', href: '/hutang', icon: TrendingDown },
+      { name: 'Utang', href: '/hutang', icon: TrendingDown },
       { name: 'Aset', href: '/aset-tetap', icon: Building2 },
       { name: 'Pajak', href: '/pajak', icon: Receipt },
       { name: 'Daftar Akun', href: '/akun', icon: ListTree },
@@ -92,17 +95,26 @@ interface SidebarProps {
 export function Sidebar({ onAddMetric }: SidebarProps) {
   const location = useLocation();
   const { user, logout } = useAuth();
-  const { hasAccess, requiredTierFor } = usePlanAccess();
+  const { hasAccess, requiredTierFor, isLoading } = usePlanAccess();
 
-  return (
-    <aside className="fixed left-0 top-0 z-40 h-screen w-64 border-r border-sidebar-border bg-sidebar">
-      <div className="flex h-full flex-col">
-        <Link to="/" className="flex h-20 items-center gap-3 border-b border-sidebar-border px-6 transition-colors hover:bg-sidebar-accent/50">
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    const desktop = window.matchMedia('(min-width: 1024px)');
+    const close = () => { if (desktop.matches) setOpen(false); };
+    desktop.addEventListener('change', close);
+    return () => desktop.removeEventListener('change', close);
+  }, []);
+
+  const navigation = (
+      <div className="flex h-full flex-col overflow-y-auto" onClick={event => {
+        if ((event.target as Element).closest('a,button')) setOpen(false);
+      }}>
+        <Link to="/" className="flex h-20 shrink-0 items-center gap-3 border-b border-sidebar-border px-6 transition-colors hover:bg-sidebar-accent/50">
           <BrandMark className="h-10 w-10" />
           <span className="min-w-0 text-lg font-semibold leading-tight text-sidebar-foreground">{brand.name}</span>
         </Link>
 
-        <nav className="flex-1 space-y-5 px-3 py-4 overflow-y-auto">
+        <nav aria-label="Navigasi utama" className="min-h-40 flex-1 space-y-5 px-3 py-4 overflow-y-auto">
           {sections.map((section) => (
             <div key={section.label} className="space-y-1">
               <p className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-wider text-sidebar-foreground/40">
@@ -110,11 +122,12 @@ export function Sidebar({ onAddMetric }: SidebarProps) {
               </p>
               {section.items.map((item) => {
                 const isActive = location.pathname === item.href;
-                const locked = !hasAccess(item.href);
+                const locked = !isLoading && !hasAccess(item.href);
                 const tier = requiredTierFor(item.href);
                 return (
                   <Link
                     key={item.name}
+                    aria-current={isActive ? 'page' : undefined}
                     to={item.href}
                     className={`sidebar-link group ${isActive ? 'sidebar-link-active' : ''} ${locked ? 'opacity-60' : ''}`}
                     title={locked && tier ? `Memerlukan paket ${PLAN_LABEL[tier]}` : undefined}
@@ -158,6 +171,20 @@ export function Sidebar({ onAddMetric }: SidebarProps) {
           </Link>
         </div>
       </div>
-    </aside>
   );
+  return <>
+    <aside className="fixed left-0 top-0 z-40 hidden h-dvh w-64 border-r border-sidebar-border bg-sidebar lg:block">{navigation}</aside>
+    <header className="sticky top-0 z-30 flex items-center gap-3 border-b bg-background px-3 py-2 lg:hidden">
+      <Sheet open={open} onOpenChange={setOpen}>
+        <SheetTrigger className="grid size-11 place-items-center rounded-lg hover:bg-muted" aria-label="Buka menu">
+          <Menu aria-hidden="true" />
+        </SheetTrigger>
+        <SheetContent side="left" aria-describedby={undefined} className="w-[min(20rem,92vw)] bg-sidebar p-0 text-sidebar-foreground">
+          <SheetTitle className="sr-only">Menu utama</SheetTitle>
+          {navigation}
+        </SheetContent>
+      </Sheet>
+      <Link to="/" className="flex items-center gap-2 font-semibold"><BrandMark className="size-8"/>{brand.name}</Link>
+    </header>
+  </>;
 }

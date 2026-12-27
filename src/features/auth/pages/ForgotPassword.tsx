@@ -26,10 +26,10 @@ export default function ForgotPassword() {
     try {
       const result = await requestPasswordReset(email);
       toast({
-        title: 'Permintaan reset dibuat',
+        title: 'Permintaan pengaturan ulang dibuat',
         description: result.resetUrl
-          ? 'Link reset tersedia untuk mode development. Anda akan diarahkan sekarang.'
-          : 'Jika email terdaftar, instruksi reset password telah dikirim.',
+          ? 'Anda akan diarahkan ke halaman pengaturan ulang kata sandi.'
+          : 'Jika email terdaftar, instruksi pengaturan ulang kata sandi telah dikirim.',
       });
       setSubmittedEmail(email);
       if (result.resetUrl) {
@@ -53,11 +53,11 @@ export default function ForgotPassword() {
         <CardHeader className="text-center">
           <BrandMark className="mx-auto mb-1" />
           <p className="text-sm font-medium text-muted-foreground">{brand.name}</p>
-          <CardTitle className="text-2xl font-bold">Lupa Password</CardTitle>
+          <CardTitle className="text-2xl font-bold">Lupa kata sandi</CardTitle>
           <CardDescription>
             {submittedEmail
-              ? 'Permintaan reset berhasil diproses'
-              : 'Masukkan email akun Anda untuk meminta link reset password'}
+              ? 'Permintaan pengaturan ulang berhasil diproses'
+              : 'Masukkan email akun Anda untuk meminta tautan pengaturan ulang kata sandi'}
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -68,7 +68,7 @@ export default function ForgotPassword() {
               </div>
               <div className="space-y-2">
                 <p className="text-sm text-foreground">
-                  Jika akun <span className="font-medium">{submittedEmail}</span> terdaftar, link reset password sudah dikirim.
+                  Jika akun <span className="font-medium">{submittedEmail}</span> terdaftar, tautan pengaturan ulang kata sandi sudah dikirim.
                 </p>
                 <p className="text-sm text-muted-foreground">
                   Silakan cek inbox dan spam folder Anda. Link akan kedaluwarsa dalam 30 menit.
@@ -106,7 +106,7 @@ export default function ForgotPassword() {
           <p className="text-sm text-muted-foreground">
             Kembali ke{' '}
             <Link to="/login" className="text-primary hover:underline font-medium">
-              halaman login
+              halaman masuk
             </Link>
           </p>
         </CardFooter>

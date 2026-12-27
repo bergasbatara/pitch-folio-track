@@ -75,8 +75,8 @@ export default function Sales() {
         />
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          <StatCard icon={DollarSign} tone="primary" label="Total Pendapatan" value={`Rp${totalRevenue.toLocaleString('id-ID')}`} hint="Akumulasi seluruh penjualan" />
-          <StatCard icon={TrendingUp} tone="success" label="Pendapatan Hari Ini" value={`Rp${todaysRevenue.toLocaleString('id-ID')}`} hint="Penjualan tercatat hari ini" />
+          <StatCard icon={DollarSign} tone="primary" label="Total Pendapatan" value={`Rp ${totalRevenue.toLocaleString('id-ID')}`} hint="Akumulasi seluruh penjualan" />
+          <StatCard icon={TrendingUp} tone="success" label="Pendapatan Hari Ini" value={`Rp ${todaysRevenue.toLocaleString('id-ID')}`} hint="Penjualan tercatat hari ini" />
           <StatCard icon={ShoppingCart} tone="muted" label="Unit Terjual" value={totalUnitsSold.toLocaleString('id-ID')} hint="Total kuantitas produk terjual" />
         </div>
 
@@ -113,7 +113,7 @@ export default function Sales() {
         onOpenChange={(open) => !open && setSaleCorrection(null)}
         title={correctionTitle}
         description={correctionDescription}
-        transactionLabel={saleCorrection ? `${saleCorrection.sale.productName} • Rp${saleCorrection.sale.totalPrice.toLocaleString('id-ID')}` : ''}
+        transactionLabel={saleCorrection ? `${saleCorrection.sale.productName} • Rp ${saleCorrection.sale.totalPrice.toLocaleString('id-ID')}` : ''}
         transactionDate={saleCorrection ? formatDateId(saleCorrection.sale.soldAt) : undefined}
         impactLines={[
           'Transaksi asli tetap posted dan tidak ditimpa.',

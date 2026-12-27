@@ -32,7 +32,6 @@ import {
   CreditCard,
   Database,
   Download,
-  FileClock,
   History,
   KeyRound,
   Laptop,
@@ -240,7 +239,7 @@ export default function SettingsPage() {
         title: 'Link reset dikirim',
         description: result.resetUrl
           ? `Mode pengembangan: ${result.resetUrl}`
-          : `Kami telah memproses permintaan reset password untuk ${user.email}.`,
+          : `Kami telah memproses permintaan pengaturan ulang kata sandi untuk ${user.email}.`,
       });
     } catch (error) {
       toast({
@@ -325,8 +324,8 @@ export default function SettingsPage() {
 
   return (
     <MainLayout>
-      <div className="space-y-8">
-        <section className="relative overflow-hidden rounded-[28px] border border-primary/10 bg-[radial-gradient(circle_at_top_left,_rgba(37,99,235,0.16),_transparent_34%),linear-gradient(135deg,_rgba(248,250,252,1)_0%,_rgba(239,246,255,0.88)_48%,_rgba(255,255,255,1)_100%)] p-8 shadow-[0_20px_80px_-42px_rgba(15,23,42,0.35)]">
+      <div className="settings-content space-y-8 [overflow-wrap:anywhere]">
+        <section className="relative overflow-hidden rounded-[28px] border border-primary/10 bg-[radial-gradient(circle_at_top_left,_rgba(37,99,235,0.16),_transparent_34%),linear-gradient(135deg,_rgba(248,250,252,1)_0%,_rgba(239,246,255,0.88)_48%,_rgba(255,255,255,1)_100%)] p-4 sm:p-8 shadow-[0_20px_80px_-42px_rgba(15,23,42,0.35)]">
           <div className="absolute -right-16 top-0 h-48 w-48 rounded-full bg-primary/10 blur-3xl" />
           <div className="absolute bottom-0 left-1/3 h-32 w-32 rounded-full bg-sky-200/40 blur-3xl" />
           <div className="relative grid gap-8 xl:grid-cols-[1.3fr_0.7fr]">
@@ -336,7 +335,7 @@ export default function SettingsPage() {
                 Pengaturan Aplikasi
               </div>
               <div className="space-y-3">
-                <h1 className="text-4xl font-semibold tracking-tight text-foreground">Pengaturan</h1>
+                <h1 className="text-3xl sm:text-4xl font-semibold tracking-tight text-foreground">Pengaturan</h1>
                 <p className="max-w-3xl text-base leading-7 text-muted-foreground">
                   Kelola langganan, keamanan akun, preferensi penggunaan, dan pengaturan data produk
                   tanpa mencampurkan profil akun atau profil perusahaan.
@@ -362,7 +361,7 @@ export default function SettingsPage() {
                     {canReadAuditLogs ? 'Audit siap' : 'Audit terbatas'}
                   </div>
                   <div className="mt-1 text-sm text-muted-foreground">
-                    Reset password, audit, dan sesi akun
+                    Pengaturan ulang kata sandi, audit, dan sesi akun
                   </div>
                 </div>
                 <div className="rounded-2xl border border-white/70 bg-white/70 p-4 shadow-sm backdrop-blur">
@@ -411,7 +410,7 @@ export default function SettingsPage() {
         </section>
 
         <Tabs defaultValue="subscription" className="space-y-6">
-          <TabsList className="grid h-auto w-full gap-2 rounded-3xl border border-border/70 bg-gradient-to-r from-slate-50 via-white to-slate-50 p-2 md:grid-cols-4">
+          <TabsList className="grid h-auto w-full gap-2 rounded-3xl border border-border/70 bg-gradient-to-r from-slate-50 via-white to-slate-50 p-2 sm:grid-cols-2 xl:grid-cols-4">
             <TabsTrigger value="subscription" className="gap-2 rounded-2xl py-3">
               <CreditCard className="h-4 w-4" />
               Langganan & Pembayaran
@@ -434,7 +433,7 @@ export default function SettingsPage() {
             <div className="grid gap-6 xl:grid-cols-[1.3fr_1fr]">
               <Card className="overflow-hidden border-border/70 shadow-sm">
                 <CardHeader>
-                  <div className="flex items-center justify-between gap-4">
+                  <div className="flex flex-wrap items-center justify-between gap-4">
                     <div>
                       <CardTitle className="flex items-center gap-2">
                         <CreditCard className="h-5 w-5 text-primary" />
@@ -515,7 +514,7 @@ export default function SettingsPage() {
                       key={plan.id}
                       className={`rounded-2xl border p-4 transition-colors ${currentPlan?.id === plan.id ? 'border-primary bg-primary/5 shadow-sm' : 'border-border/70 bg-white'}`}
                     >
-                      <div className="flex items-center justify-between gap-4">
+                      <div className="flex flex-wrap items-center justify-between gap-4">
                         <div>
                           <div className="font-semibold">{plan.name}</div>
                           <div className="text-sm text-muted-foreground">
@@ -542,10 +541,10 @@ export default function SettingsPage() {
                 <CardHeader>
                   <CardTitle className="flex items-center gap-2">
                     <KeyRound className="h-5 w-5 text-primary" />
-                    Password Reset
+                    Atur ulang kata sandi
                   </CardTitle>
                   <CardDescription>
-                    Kirim link reset password ke email login yang sedang aktif.
+                    Kirim tautan untuk mengatur ulang kata sandi ke email akun ini.
                   </CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-4">
@@ -554,7 +553,7 @@ export default function SettingsPage() {
                     <div className="mt-1 font-medium">{user?.email ?? '-'}</div>
                   </div>
                   <Button onClick={handleSendResetLink} disabled={!user?.email || isSendingReset}>
-                    {isSendingReset ? 'Mengirim link...' : 'Kirim Link Reset Password'}
+                    {isSendingReset ? 'Mengirim tautan...' : 'Kirim tautan'}
                   </Button>
                 </CardContent>
               </Card>
@@ -784,7 +783,7 @@ export default function SettingsPage() {
                   </CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-5">
-                  <div className="flex items-center justify-between gap-4 rounded-2xl border border-border/70 p-4">
+                  <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-border/70 p-4">
                     <div>
                       <div className="font-medium">Email umum produk</div>
                       <div className="text-sm text-muted-foreground">Info fitur, update, dan bantuan pengguna.</div>
@@ -795,7 +794,7 @@ export default function SettingsPage() {
                     />
                   </div>
 
-                  <div className="flex items-center justify-between gap-4 rounded-2xl border border-border/70 p-4">
+                  <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-border/70 p-4">
                     <div>
                       <div className="font-medium">Penagihan & langganan</div>
                       <div className="text-sm text-muted-foreground">Pengingat perpanjangan paket dan perubahan status pembayaran.</div>
@@ -806,10 +805,10 @@ export default function SettingsPage() {
                     />
                   </div>
 
-                  <div className="flex items-center justify-between gap-4 rounded-2xl border border-border/70 p-4">
+                  <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-border/70 p-4">
                     <div>
                       <div className="font-medium">Keamanan akun</div>
-                      <div className="text-sm text-muted-foreground">Reset password, login baru, dan aktivitas sensitif.</div>
+                      <div className="text-sm text-muted-foreground">Pengaturan ulang kata sandi, sesi baru, dan aktivitas sensitif.</div>
                     </div>
                     <Switch
                       checked={preferences.notificationsSecurity}
@@ -822,7 +821,7 @@ export default function SettingsPage() {
           </TabsContent>
 
           <TabsContent value="system" className="space-y-6">
-            <div className="grid gap-6 xl:grid-cols-2">
+            <div className="grid gap-6">
               <Card className="border-border/70 shadow-sm">
                 <CardHeader>
                   <CardTitle className="flex items-center gap-2">
@@ -895,31 +894,6 @@ export default function SettingsPage() {
                 </CardContent>
               </Card>
 
-              <Card className="border-border/70 shadow-sm">
-                <CardHeader>
-                  <CardTitle className="flex items-center gap-2">
-                    <FileClock className="h-5 w-5 text-primary" />
-                    Status Backup
-                  </CardTitle>
-                  <CardDescription>
-                    Ringkasan arsitektur penyimpanan dan backup saat ini.
-                  </CardDescription>
-                </CardHeader>
-                <CardContent className="space-y-4">
-                  <div className="rounded-2xl border border-border/70 p-4">
-                    <div className="font-medium">Database</div>
-                    <div className="mt-1 text-sm text-muted-foreground">
-                      Database aplikasi dikelola di Neon. Backup dan point-in-time recovery mengikuti pengaturan project Neon Anda.
-                    </div>
-                  </div>
-                  <div className="rounded-2xl border border-border/70 p-4">
-                    <div className="font-medium">Aplikasi</div>
-                    <div className="mt-1 text-sm text-muted-foreground">
-                      Frontend berjalan di Cloudflare Pages dan backend di Render. Monitoring operasional tetap dilakukan pada dashboard masing-masing platform.
-                    </div>
-                  </div>
-                </CardContent>
-              </Card>
             </div>
 
             <Card className="border-destructive/30">

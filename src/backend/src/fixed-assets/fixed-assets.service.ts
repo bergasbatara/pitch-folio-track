@@ -71,7 +71,7 @@ export class FixedAssetsService {
           depreciationMethod: String(dto.depreciationMethod ?? "straight_line").trim(),
         },
       });
-      await this.upsertAcquisitionJournal(tx, companyId, asset.id, asset.acquisitionCost, asset.acquisitionDate);
+      await this.upsertAcquisitionJournal(tx, companyId, asset.id, asset.acquisitionCost, asset.acquisitionDate, asset.name);
       return asset;
     });
   }
@@ -101,7 +101,7 @@ export class FixedAssetsService {
           depreciationMethod: dto.depreciationMethod !== undefined ? String(dto.depreciationMethod).trim() : undefined,
         },
       });
-      await this.upsertAcquisitionJournal(tx, companyId, updated.id, updated.acquisitionCost, updated.acquisitionDate);
+      await this.upsertAcquisitionJournal(tx, companyId, updated.id, updated.acquisitionCost, updated.acquisitionDate, updated.name);
       return updated;
     });
   }
@@ -240,6 +240,7 @@ export class FixedAssetsService {
     assetId: string,
     amount: number,
     date: Date,
+    name: string,
   ) {
     await this.ensureDefaultAccounts(tx, companyId);
     const assetIdAccount = await this.getAccountIdByCode(tx, companyId, DEFAULT_ACCOUNT_CODES.fixedAsset);
@@ -254,7 +255,7 @@ export class FixedAssetsService {
         data: {
           companyId,
           date,
-          memo: `Perolehan Aset #${assetId}`,
+          memo: `Perolehan aset · ${name}`,
           source: "fixed_asset",
           sourceId: assetId,
           status: "posted",
@@ -271,7 +272,7 @@ export class FixedAssetsService {
 
     await tx.journalEntry.update({
       where: { id: existing.id },
-      data: { date, memo: `Perolehan Aset #${assetId}`, status: "posted" },
+      data: { date, memo: `Perolehan aset · ${name}`, status: "posted" },
     });
     await tx.journalLine.deleteMany({ where: { entryId: existing.id } });
     await tx.journalLine.createMany({

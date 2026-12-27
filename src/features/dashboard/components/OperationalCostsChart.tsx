@@ -64,7 +64,7 @@ export function OperationalCostsChart({ purchases }: OperationalCostsChartProps)
       </CardHeader>
       <CardContent>
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <strong className="text-lg">Rp{totalCosts.toLocaleString('id-ID')}</strong>
+          <strong className="text-lg">Rp {totalCosts.toLocaleString('id-ID')}</strong>
           {hasData && <Link to="/kas-bank?baru=keluar" className="text-sm text-primary hover:underline">Catat biaya</Link>}
         </div>
         <div className="flex items-center gap-4">

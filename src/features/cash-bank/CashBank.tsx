@@ -114,7 +114,7 @@ function Ledger({ companyId }: { companyId: string }) {
           <label>Dari<Input type="date" value={start} max={end || today} onChange={e => setStart(e.target.value)} /></label>
           <label>Sampai<Input type="date" value={end} min={start} max={today} onChange={e => setEnd(e.target.value)} /></label>
         </div>
-        <div className="overflow-x-auto"><table className="w-full text-left text-sm">
+        <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Kas dan bank · geser untuk melihat seluruh kolom"><table className="w-full text-left text-sm">
           <thead className="text-muted-foreground"><tr>{['Tanggal', 'Transaksi', 'Mutasi', 'Saldo', ''].map((title, i) =>
             <th key={title} className={'p-2 font-medium ' + (i >= 2 ? 'text-right' : '')}>{title}</th>)}</tr></thead>
           <tbody>{rows.map(({ entry, route, running, amount: value, transfer, net }) =>

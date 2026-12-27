@@ -59,7 +59,7 @@ export function AddCustomerModal({ isOpen, onClose, onSubmit, editingCustomer }:
             <Label>Alamat</Label>
             <Input value={form.address} onChange={e => setForm({ ...form, address: e.target.value })} placeholder="Alamat" className="bg-background border-border" />
           </div>
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-2">
               <Label>Email</Label>
               <Input type="email" value={form.email} onChange={e => setForm({ ...form, email: e.target.value })} placeholder="email@contoh.com" className="bg-background border-border" />
@@ -73,7 +73,7 @@ export function AddCustomerModal({ isOpen, onClose, onSubmit, editingCustomer }:
             <Label>NPWP</Label>
             <Input value={form.npwp} onChange={e => setForm({ ...form, npwp: e.target.value })} placeholder="Nomor NPWP" className="bg-background border-border" />
           </div>
-          <div className="flex justify-end gap-2 pt-4">
+          <div className="flex flex-wrap justify-end gap-2 pt-4">
             <Button type="button" variant="outline" onClick={onClose}>Batal</Button>
             <Button type="submit" disabled={!form.name}>{editingCustomer ? 'Simpan' : 'Tambah'}</Button>
           </div>

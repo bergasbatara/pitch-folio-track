@@ -58,18 +58,18 @@ it('shows both sides of an asset journal and keeps drafts out of posted totals',
   render(<Journals />);
 
   for (const label of ['Total Debit Diposting', 'Total Kredit Diposting']) {
-    expect(screen.getByText(label).parentElement).toHaveTextContent('Rp20.000.000');
+    expect(screen.getByText(label).parentElement).toHaveTextContent('Rp 20.000.000');
   }
-  expect(screen.getByText('Total Draf — Debit Rp500, Kredit Rp0')).toBeInTheDocument();
+  expect(screen.getByText('Total Draf — Debit Rp 500, Kredit Rp 0')).toBeInTheDocument();
 
   const assetRow = screen.getByRole('row', { name: /Aset Tetap/ });
-  expect(within(assetRow).getAllByText('Rp20.000.000')).toHaveLength(2);
+  expect(within(assetRow).getAllByText('Rp 20.000.000')).toHaveLength(2);
   fireEvent.click(within(assetRow).getByTitle('Lihat'));
 
   const detail = screen.getByRole('dialog', { name: 'Detail Jurnal' });
-  expect(within(detail).getByRole('row', { name: '1301 - Aset Tetap Rp20.000.000 -' })).toBeInTheDocument();
-  expect(within(detail).getByRole('row', { name: '1001 - Kas - Rp20.000.000' })).toBeInTheDocument();
-  expect(within(detail).getByRole('row', { name: 'Total Rp20.000.000 Rp20.000.000' })).toBeInTheDocument();
+  expect(within(detail).getByRole('row', { name: '1301 - Aset Tetap Rp 20.000.000 -' })).toBeInTheDocument();
+  expect(within(detail).getByRole('row', { name: '1001 - Kas - Rp 20.000.000' })).toBeInTheDocument();
+  expect(within(detail).getByRole('row', { name: 'Total Rp 20.000.000 Rp 20.000.000' })).toBeInTheDocument();
   fireEvent.keyDown(detail, { key: 'Escape' });
 
   fireEvent.change(screen.getByPlaceholderText('Cari memo atau sumber...'), { target: { value: 'aset tetap' } });

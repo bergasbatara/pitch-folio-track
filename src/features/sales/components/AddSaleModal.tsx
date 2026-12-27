@@ -238,18 +238,18 @@ export function AddSaleModal({
             <div className="space-y-2">
               <div className="flex items-center justify-between">
                 <span className="text-sm text-muted-foreground">DPP</span>
-                <span className="font-medium text-foreground">Rp{subtotalAmount.toLocaleString('id-ID')}</span>
+                <span className="font-medium text-foreground">Rp {subtotalAmount.toLocaleString('id-ID')}</span>
               </div>
               <div className="flex items-center justify-between">
                 <span className="text-sm text-muted-foreground">
                   Pajak {taxRate > 0 ? `(${taxRate.toLocaleString('id-ID')}%)` : ''}
                 </span>
-                <span className="font-medium text-foreground">Rp{taxAmount.toLocaleString('id-ID')}</span>
+                <span className="font-medium text-foreground">Rp {taxAmount.toLocaleString('id-ID')}</span>
               </div>
               <div className="flex items-center justify-between border-t border-primary/20 pt-2">
-                <span className="text-sm text-muted-foreground">Grand Total</span>
+                <span className="text-sm text-muted-foreground">Total akhir</span>
                 <span className="text-lg font-bold text-primary">
-                  Rp{totalPrice.toLocaleString('id-ID')}
+                  Rp {totalPrice.toLocaleString('id-ID')}
                 </span>
               </div>
             </div>
@@ -263,15 +263,15 @@ export function AddSaleModal({
                 {formData.pricePerUnit.toLocaleString('id-ID')}
               </p>
               <p>
-                Pajak = Rp{subtotalAmount.toLocaleString('id-ID')} x {taxRate.toLocaleString('id-ID')}%
+                Pajak = Rp {subtotalAmount.toLocaleString('id-ID')} x {taxRate.toLocaleString('id-ID')}%
               </p>
               <p>
-                Grand Total = DPP + Pajak = Rp{totalPrice.toLocaleString('id-ID')}
+                Total akhir = DPP + Pajak = Rp {totalPrice.toLocaleString('id-ID')}
               </p>
             </div>
           </div>
 
-          <div className="flex justify-end gap-2 pt-4">
+          <div className="flex flex-wrap justify-end gap-2 pt-4">
             <Button type="button" variant="outline" onClick={onClose}>
               Batal
             </Button>

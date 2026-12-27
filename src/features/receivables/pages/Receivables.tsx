@@ -106,24 +106,27 @@ export default function Receivables() {
               </DialogHeader>
               <form onSubmit={handleSubmit} className="space-y-4">
                 <div className="space-y-2">
-                  <Label>Nama Pelanggan</Label>
-                  <Input value={formData.customerName} onChange={(e) => setFormData({ ...formData, customerName: e.target.value })} required />
+                  <Label htmlFor="transaction-0">Nama Pelanggan</Label>
+                  <Input id="transaction-0" value={formData.customerName} onChange={(e) => setFormData({ ...formData, customerName: e.target.value })} required />
                 </div>
                 <div className="space-y-2">
-                  <Label>Deskripsi</Label>
-                  <Input value={formData.description} onChange={(e) => setFormData({ ...formData, description: e.target.value })} required />
+                  <Label htmlFor="transaction-1">Deskripsi</Label>
+                  <Input id="transaction-1" value={formData.description} onChange={(e) => setFormData({ ...formData, description: e.target.value })} required />
                 </div>
-                <div className="grid grid-cols-2 gap-4">
+                <div className="grid sm:grid-cols-2 gap-4">
                   <div className="space-y-2">
-                    <Label>Jumlah (Rp)</Label>
-                    <Input type="number" value={formData.amount} onChange={(e) => setFormData({ ...formData, amount: e.target.value })} required />
+                    <Label htmlFor="transaction-2">Jumlah (Rp)</Label>
+                    <Input id="transaction-2" type="number" step="1" min="1" value={formData.amount} onChange={(e) => setFormData({ ...formData, amount: e.target.value })} required />
                   </div>
                   <div className="space-y-2">
-                    <Label>Jatuh Tempo</Label>
-                    <Input type="date" value={formData.dueDate} onChange={(e) => setFormData({ ...formData, dueDate: e.target.value })} required />
+                    <Label htmlFor="transaction-3">Jatuh Tempo</Label>
+                    <Input id="transaction-3" type="date" value={formData.dueDate} onChange={(e) => setFormData({ ...formData, dueDate: e.target.value })} required />
                   </div>
                 </div>
-                <Button disabled={isMutating} type="submit" className="w-full">Simpan</Button>
+                <div className="flex flex-wrap justify-end gap-2">
+                <Button type="button" variant="outline" disabled={isMutating} onClick={() => setIsOpen(false)}>Batal</Button>
+                <Button disabled={isMutating} type="submit">Simpan</Button>
+              </div>
               </form>
             </DialogContent>
           </Dialog>
@@ -241,18 +244,21 @@ export default function Receivables() {
               </select>
               <Label htmlFor="paid-on">Tanggal pembayaran</Label>
               <Input id="paid-on" type="date" required max={todayInputValue()} value={paymentDate} onChange={e => setPaymentDate(e.target.value)} />
-              <Label>Jumlah Pembayaran (Rp)</Label>
-              <Input
+              <Label htmlFor="transaction-4">Jumlah Pembayaran (Rp)</Label>
+              <Input id="transaction-4"
                 type="number"
                 max={paymentTarget ? paymentTarget.amount - paymentTarget.paidAmount : undefined}
                 value={paymentAmount}
                 onChange={(e) => setPaymentAmount(e.target.value)}
-                min="0"
+                min="1"
                 step="1"
                 required
               />
             </div>
-            <Button disabled={isMutating} type="submit" className="w-full">Simpan</Button>
+            <div className="flex flex-wrap justify-end gap-2">
+                <Button type="button" variant="outline" disabled={isMutating} onClick={() => setPaymentOpen(false)}>Batal</Button>
+                <Button disabled={isMutating} type="submit">Simpan</Button>
+              </div>
           </form>
         </DialogContent>
       </Dialog>

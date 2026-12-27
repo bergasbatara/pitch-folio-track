@@ -3,7 +3,7 @@ import { useSubscription } from './useSubscription';
 import { PlanTier, planSatisfies, getRequiredTier } from '../planAccess';
 
 export function usePlanAccess() {
-  const { company } = useCompanyProfile();
+  const { company, isLoading: companyLoading } = useCompanyProfile();
   const { subscription, isSubscribed, isLoading } = useSubscription(company?.id);
 
   const currentTier: PlanTier | null =
@@ -19,5 +19,5 @@ export function usePlanAccess() {
 
   const requiredTierFor = (pathname: string) => getRequiredTier(pathname);
 
-  return { currentTier, hasAccess, requiredTierFor, isLoading };
+  return { currentTier, hasAccess, requiredTierFor, isLoading: companyLoading || isLoading };
 }

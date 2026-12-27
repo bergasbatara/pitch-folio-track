@@ -19,7 +19,7 @@ export function JournalsTable({ entries, onView, onEdit, onDelete, onReverse }: 
     return <p className="text-center text-muted-foreground py-8">Belum ada jurnal.</p>;
   }
 
-  const fmt = (v: number) => `Rp${v.toLocaleString('id-ID')}`;
+  const fmt = (v: number) => `Rp ${v.toLocaleString('id-ID')}`;
 
   return (
     <Table>

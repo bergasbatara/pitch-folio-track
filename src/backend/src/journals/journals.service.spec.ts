@@ -11,7 +11,9 @@ describe("JournalsService", () => {
       account: {
         count: jest.fn(),
       },
+      receivable: {findMany: jest.fn()},
       journalEntry: {
+        findMany: jest.fn(),
         create: jest.fn(),
         findFirst: jest.fn(),
         update: jest.fn(),
@@ -84,5 +86,19 @@ describe("JournalsService", () => {
         ],
       } as any),
     ).rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  it("resolves generated references within the company and preserves manual memos", async () => {
+    const { service, prisma } = makeService();
+    prisma.companyMember.findUnique.mockResolvedValue({role: "owner"});
+    prisma.journalEntry.findMany.mockResolvedValue([
+      {source:"receivable",sourceId:"r",memo:"Piutang #r"},
+      {source:"receivable_payment",sourceId:"r",memo:"Pembayaran Piutang #r"},
+      {source:null,sourceId:null,memo:"Catatan #r"},
+    ]);
+    prisma.receivable.findMany.mockResolvedValue([{id:"r", customerName:"Uji",sale:{companyId:"c",documentNumber:"PJ-007"}}]);
+    const result = await service.listEntries("u","c");
+    expect(result.map(e=>e.memo)).toEqual(["Piutang · PJ-007","Pembayaran Piutang · PJ-007","Catatan #r"]);
+    expect(prisma.receivable.findMany).toHaveBeenCalledWith(expect.objectContaining({where:{companyId:"c",id:{in:["r"]}}}));
   });
 });

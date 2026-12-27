@@ -37,7 +37,7 @@ export function AddSupplierModal({ isOpen, onClose, onSubmit, editingSupplier }:
     <Dialog open={isOpen} onOpenChange={onClose}>
       <DialogContent className="sm:max-w-[500px] bg-card border-border">
         <DialogHeader>
-          <DialogTitle className="text-foreground">{editingSupplier ? 'Edit Supplier' : 'Tambah Supplier'}</DialogTitle>
+          <DialogTitle className="text-foreground">{editingSupplier ? 'Edit Pemasok' : 'Tambah Pemasok'}</DialogTitle>
         </DialogHeader>
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="space-y-2">
@@ -45,7 +45,7 @@ export function AddSupplierModal({ isOpen, onClose, onSubmit, editingSupplier }:
             <Input value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} placeholder="Nama supplier" className="bg-background border-border" required />
           </div>
           <div className="space-y-2">
-            <Label>Jenis Supplier</Label>
+            <Label>Jenis Pemasok</Label>
             <Select value={form.type} onValueChange={(v: SupplierType) => setForm({ ...form, type: v })}>
               <SelectTrigger className="bg-background border-border"><SelectValue /></SelectTrigger>
               <SelectContent>
@@ -59,7 +59,7 @@ export function AddSupplierModal({ isOpen, onClose, onSubmit, editingSupplier }:
             <Label>Alamat</Label>
             <Input value={form.address} onChange={e => setForm({ ...form, address: e.target.value })} placeholder="Alamat" className="bg-background border-border" />
           </div>
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-2">
               <Label>Email</Label>
               <Input type="email" value={form.email} onChange={e => setForm({ ...form, email: e.target.value })} placeholder="email@contoh.com" className="bg-background border-border" />
@@ -73,7 +73,7 @@ export function AddSupplierModal({ isOpen, onClose, onSubmit, editingSupplier }:
             <Label>NPWP</Label>
             <Input value={form.npwp} onChange={e => setForm({ ...form, npwp: e.target.value })} placeholder="Nomor NPWP" className="bg-background border-border" />
           </div>
-          <div className="flex justify-end gap-2 pt-4">
+          <div className="flex flex-wrap justify-end gap-2 pt-4">
             <Button type="button" variant="outline" onClick={onClose}>Batal</Button>
             <Button type="submit" disabled={!form.name}>{editingSupplier ? 'Simpan' : 'Tambah'}</Button>
           </div>

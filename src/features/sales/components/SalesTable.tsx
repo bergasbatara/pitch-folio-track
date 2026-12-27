@@ -108,15 +108,15 @@ export function SalesTable({ sales, onDelete, onCreateReturn, onCreateCancellati
               </TableCell>
               <TableCell className="text-right">{getSaleSign(sale) * sale.quantity}</TableCell>
               <TableCell className="text-right">
-                Rp{sale.pricePerUnit.toLocaleString('id-ID')}
+                Rp {sale.pricePerUnit.toLocaleString('id-ID')}
               </TableCell>
               <TableCell className="text-right">
                 <div className="font-semibold text-primary">
-                  {getSaleSign(sale) < 0 ? '-' : ''}Rp{sale.totalPrice.toLocaleString('id-ID')}
+                  {getSaleSign(sale) < 0 ? '-' : ''}Rp {sale.totalPrice.toLocaleString('id-ID')}
                 </div>
                 <div className="text-xs text-muted-foreground">
-                  DPP {getSaleSign(sale) < 0 ? '-' : ''}Rp{sale.subtotalAmount.toLocaleString('id-ID')}
-                  {sale.taxAmount > 0 ? ` + Pajak ${getSaleSign(sale) < 0 ? '-' : ''}Rp${sale.taxAmount.toLocaleString('id-ID')}` : ''}
+                  DPP {getSaleSign(sale) < 0 ? '-' : ''}Rp {sale.subtotalAmount.toLocaleString('id-ID')}
+                  {sale.taxAmount > 0 ? ` + Pajak ${getSaleSign(sale) < 0 ? '-' : ''}Rp ${sale.taxAmount.toLocaleString('id-ID')}` : ''}
                 </div>
               </TableCell>
               <TableCell className="text-right">

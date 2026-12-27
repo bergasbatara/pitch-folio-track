@@ -1,11 +1,10 @@
+import { PasswordInput, passwordHelp, validPassword } from '../components/PasswordInput';
 import { BrandMark } from '@/components/BrandMark';
 import { brand } from '@/lib/brand';
 import { useState } from 'react';
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
-import { Lock, KeyRound } from 'lucide-react';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useToast } from '@/components/ui/use-toast';
 import { useAuth } from '../contexts/AuthContext';
@@ -28,10 +27,14 @@ export default function ResetPassword() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
+    if (!validPassword(newPassword)) {
+      toast({title: 'Periksa kata sandi', description: passwordHelp, variant: 'destructive'});
+      return;
+    }
     if (newPassword !== confirmPassword) {
       toast({
-        title: 'Password tidak cocok',
-        description: 'Pastikan password baru dan konfirmasi password sama.',
+        title: 'Kata sandi tidak cocok',
+        description: 'Pastikan kata sandi baru dan konfirmasi kata sandi sama.',
         variant: 'destructive',
       });
       return;
@@ -41,15 +44,15 @@ export default function ResetPassword() {
     try {
       await resetPassword(token, newPassword);
       toast({
-        title: 'Password berhasil direset',
-        description: 'Silakan login kembali dengan password baru Anda.',
+        title: 'Kata sandi berhasil diubah',
+        description: 'Silakan masuk kembali dengan kata sandi baru Anda.',
       });
       navigate('/login');
     } catch (error) {
       const message =
-        error instanceof Error ? error.message : 'Terjadi kesalahan saat mereset password.';
+        error instanceof Error ? error.message : 'Terjadi kesalahan saat mengubah kata sandi.';
       toast({
-        title: 'Reset password gagal',
+        title: 'Gagal mengubah kata sandi',
         description: message,
         variant: 'destructive',
       });
@@ -64,47 +67,23 @@ export default function ResetPassword() {
         <CardHeader className="text-center">
           <BrandMark className="mx-auto mb-1" />
           <p className="text-sm font-medium text-muted-foreground">{brand.name}</p>
-          <CardTitle className="text-2xl font-bold">Reset Password</CardTitle>
-          <CardDescription>Masukkan password baru untuk menyelesaikan reset akun Anda</CardDescription>
+          <CardTitle className="text-2xl font-bold">Atur ulang kata sandi</CardTitle>
+          <CardDescription>{passwordHelp}</CardDescription>
         </CardHeader>
         <CardContent>
           <form onSubmit={handleSubmit} className="space-y-4">
             <div className="space-y-2">
-              <Label htmlFor="reset-password">Password Baru</Label>
-              <div className="relative">
-                <Lock className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
-                <Input
-                  id="reset-password"
-                  type="password"
-                  placeholder="Minimal 8 karakter"
-                  value={newPassword}
-                  onChange={(e) => setNewPassword(e.target.value)}
-                  className="pl-10"
-                  required
-                  minLength={8}
-                />
-              </div>
+              <Label htmlFor="reset-password">Kata sandi baru</Label>
+              <PasswordInput id="reset-password" label="kata sandi" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} />
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor="reset-confirm-password">Konfirmasi Password Baru</Label>
-              <div className="relative">
-                <KeyRound className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
-                <Input
-                  id="reset-confirm-password"
-                  type="password"
-                  placeholder="Ulangi password baru"
-                  value={confirmPassword}
-                  onChange={(e) => setConfirmPassword(e.target.value)}
-                  className="pl-10"
-                  required
-                  minLength={8}
-                />
-              </div>
+              <Label htmlFor="reset-confirm-password">Konfirmasi kata sandi baru</Label>
+              <PasswordInput id="reset-confirm-password" label="konfirmasi kata sandi" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} />
             </div>
 
             <Button type="submit" className="w-full" disabled={isLoading}>
-              {isLoading ? 'Menyimpan...' : 'Simpan Password Baru'}
+              {isLoading ? 'Menyimpan...' : 'Simpan kata sandi baru'}
             </Button>
           </form>
         </CardContent>
@@ -112,7 +91,7 @@ export default function ResetPassword() {
           <p className="text-sm text-muted-foreground">
             Butuh link baru?{' '}
             <Link to="/forgot-password" className="text-primary hover:underline font-medium">
-              Minta reset lagi
+              Minta tautan baru
             </Link>
           </p>
         </CardFooter>

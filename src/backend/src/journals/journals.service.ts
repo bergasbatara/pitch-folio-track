@@ -16,7 +16,7 @@ export class JournalsService {
 
   async listEntries(userId: string, companyId: string) {
     await this.assertMember(userId, companyId);
-    return this.prisma.journalEntry.findMany({
+    const entries = await this.prisma.journalEntry.findMany({
       where: { companyId },
       include: {
         lines: {
@@ -27,6 +27,7 @@ export class JournalsService {
       },
       orderBy: [{ date: "desc" }, { createdAt: "desc" }],
     });
+    return this.describeEntries(companyId, entries);
   }
 
   async getEntry(userId: string, companyId: string, entryId: string) {
@@ -44,7 +45,47 @@ export class JournalsService {
     if (!entry) {
       throw new NotFoundException("Journal entry not found");
     }
-    return entry;
+    return (await this.describeEntries(companyId, [entry]))[0];
+  }
+
+  // Resolve generated legacy references on read without rewriting closed journals.
+  private async describeEntries<T extends { memo: string | null; source: string | null; sourceId: string | null }>(
+    companyId: string, entries: T[],
+  ): Promise<T[]> {
+    const legacy = entries.filter(e => e.sourceId && e.memo?.endsWith("#" + e.sourceId));
+    const ids = (...sources: string[]) => [...new Set(legacy.filter(e => sources.includes(e.source ?? "")).map(e => e.sourceId!))];
+    const sales = ids("sale", "sale_cost");
+    const purchases = ids("purchase");
+    const debts = ids("payable", "payable_payment");
+    const claims = ids("receivable", "receivable_payment");
+    const assets = ids("fixed_asset");
+    const where = (list: string[]) => ({ companyId, id: { in: list } });
+    const select = { id: true, documentNumber: true };
+    const [sold, bought, payable, receivable, fixed] = await Promise.all([
+      sales.length ? this.prisma.sale.findMany({where: where(sales), select}) : [],
+      purchases.length ? this.prisma.purchase.findMany({where: where(purchases), select}) : [],
+      debts.length ? this.prisma.payable.findMany({where: where(debts), select: {
+        id: true, supplierName: true, purchase: {select: {documentNumber: true, companyId: true}},
+      }}) : [],
+      claims.length ? this.prisma.receivable.findMany({where: where(claims), select: {
+        id: true, customerName: true, sale: {select: {documentNumber: true, companyId: true}},
+      }}) : [],
+      assets.length ? this.prisma.fixedAsset.findMany({where: where(assets), select: {id:true, name:true}}) : [],
+    ]);
+    const refs = new Map<string,string>();
+    for (const row of [...sold,...bought]) if (row.documentNumber) refs.set(row.id, row.documentNumber);
+    for (const row of payable) refs.set(row.id, (row.purchase?.companyId === companyId && row.purchase.documentNumber) || row.supplierName);
+    for (const row of receivable) refs.set(row.id, (row.sale?.companyId === companyId && row.sale.documentNumber) || row.customerName);
+    for (const row of fixed) refs.set(row.id, row.name);
+    return entries.map(e => {
+      if (!e.source || !e.sourceId || !e.memo) return e;
+      if (e.source === "journal_reversal" && e.memo === "Reversal - " + e.sourceId) {
+        return {...e, memo: "Pembalikan jurnal penyesuaian"};
+      }
+      if (!e.memo.endsWith("#" + e.sourceId) || !/^(Penjualan|Pembelian|HPP|Perolehan Aset|(?:Pembayaran )?(?:Piutang|Hutang|Utang)) #/i.test(e.memo)) return e;
+      const label = e.memo.slice(0, -e.sourceId.length - 1).trim().replace("Hutang","Utang");
+      return {...e, memo: label + " · " + (refs.get(e.sourceId) || "Dokumen lama")};
+    });
   }
 
   async postCash(userId: string, companyId: string, dto: CashMovementDto) {
@@ -318,7 +359,7 @@ export class JournalsService {
         data: {
           companyId,
           date: reversalDate,
-          memo: existing.memo ? `Reversal - ${existing.memo}` : `Reversal - ${existing.id}`,
+          memo: existing.memo ? `Pembalikan · ${existing.memo}` : "Pembalikan jurnal penyesuaian",
           source: "journal_reversal",
           sourceId: existing.id,
           status: "posted",
@@ -331,7 +372,7 @@ export class JournalsService {
           accountId: line.accountId,
           debit: line.credit,
           credit: line.debit,
-          memo: line.memo ? `Reversal - ${line.memo}` : "Reversal line",
+          memo: line.memo ? `Pembalikan · ${line.memo}` : "Baris pembalikan",
         })),
       });
 

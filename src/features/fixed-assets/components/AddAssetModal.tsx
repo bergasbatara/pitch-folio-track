@@ -98,7 +98,7 @@ export function AddAssetModal({ isOpen, onClose, onSubmit, editingAsset }: Props
               </SelectContent>
             </Select>
           </div>
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-2">
               <Label>Tanggal Perolehan</Label>
               <Input type="date" value={form.acquisitionDate} onChange={e => setForm({ ...form, acquisitionDate: e.target.value })} className="bg-background border-border" required />
@@ -108,7 +108,7 @@ export function AddAssetModal({ isOpen, onClose, onSubmit, editingAsset }: Props
               <Input type="number" min="0" value={form.usefulLifeMonths} onChange={e => setForm({ ...form, usefulLifeMonths: parseInt(e.target.value) || 0 })} className="bg-background border-border" />
             </div>
           </div>
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-2">
               <Label>Nilai Perolehan (Rp)</Label>
               <Input type="text" inputMode="text" value={acquisitionCostInput} onChange={e => { const value = normalizeSignedInput(e.target.value); setAcquisitionCostInput(value); setForm({ ...form, acquisitionCost: parseSignedNumber(value) }); }} className="bg-background border-border" required />
@@ -122,7 +122,7 @@ export function AddAssetModal({ isOpen, onClose, onSubmit, editingAsset }: Props
             <Label>Metode Penyusutan</Label>
             <Input value="Garis Lurus (Straight Line)" disabled className="bg-muted border-border" />
           </div>
-          <div className="flex justify-end gap-2 pt-4">
+          <div className="flex flex-wrap justify-end gap-2 pt-4">
             <Button type="button" variant="outline" onClick={onClose}>Batal</Button>
             <Button type="submit" disabled={!form.name}>{editingAsset ? 'Simpan' : 'Tambah'}</Button>
           </div>

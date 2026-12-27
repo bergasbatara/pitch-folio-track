@@ -118,7 +118,7 @@ export function AddLEModal({ isOpen, onClose, onSubmit, editingItem, accounts, p
             </Select>
           </div>
 
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-2">
               <Label>Tanggal</Label>
               <Input
@@ -156,7 +156,7 @@ export function AddLEModal({ isOpen, onClose, onSubmit, editingItem, accounts, p
             />
           </div>
 
-          <div className="flex justify-end gap-2 pt-4">
+          <div className="flex flex-wrap justify-end gap-2 pt-4">
             <Button type="button" variant="outline" onClick={onClose}>Batal</Button>
             <Button type="submit" disabled={!form.accountId || parseNumber(amountInput) <= 0}>
               {editingItem ? 'Simpan' : 'Tambah'}

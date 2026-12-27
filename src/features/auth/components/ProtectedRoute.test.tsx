@@ -45,6 +45,7 @@ describe("ProtectedRoute", () => {
 
   it("redirects unauthenticated users to login", () => {
     authState.user = null;
+    onboardingState.isLoading = true;
 
     render(
       <MemoryRouter initialEntries={["/dashboard"]}>

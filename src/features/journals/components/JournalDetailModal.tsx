@@ -15,7 +15,7 @@ export function JournalDetailModal({ isOpen, onClose, entry }: JournalDetailModa
   if (!entry) return null;
 
   const { totalDebit, totalCredit } = getDisplayTotals(entry);
-  const fmt = (v: number) => v > 0 ? `Rp${v.toLocaleString('id-ID')}` : '-';
+  const fmt = (v: number) => v > 0 ? `Rp ${v.toLocaleString('id-ID')}` : '-';
 
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
@@ -49,8 +49,8 @@ export function JournalDetailModal({ isOpen, onClose, entry }: JournalDetailModa
               ))}
               <TableRow className="font-bold">
                 <TableCell>Total</TableCell>
-                <TableCell className="text-right">Rp{totalDebit.toLocaleString('id-ID')}</TableCell>
-                <TableCell className="text-right">Rp{totalCredit.toLocaleString('id-ID')}</TableCell>
+                <TableCell className="text-right">Rp {totalDebit.toLocaleString('id-ID')}</TableCell>
+                <TableCell className="text-right">Rp {totalCredit.toLocaleString('id-ID')}</TableCell>
               </TableRow>
             </TableBody>
           </Table>

@@ -247,3 +247,32 @@
     }
   }
 }
+
+/* Keep wide data inside the table's scroll region, including in grid cards. */
+.app-content .grid > *,
+[role="dialog"] .grid > *,
+.settings-content .flex > div {
+  min-width: 0;
+}
+[role="region"][tabindex="0"]:focus-visible {
+  outline: 2px solid hsl(var(--primary));
+  outline-offset: -2px;
+}
+.settings-content [role="tab"],
+.settings-content button:not([role="switch"]) {
+  height: auto;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 639px) {
+  .app-content .page-title { font-size: 1.25rem; }
+  .app-content .flex.justify-between:not(.flex-col) { flex-wrap: wrap; }
+  .app-content button:not([role="switch"]):not([role="combobox"]),
+  [role="dialog"] form button[type="submit"] {
+    max-width: 100%;
+    white-space: normal;
+    min-height: 2.5rem;
+    height: auto;
+  }
+  [role="dialog"] form input, [role="dialog"] form select { min-width: 0; }
+}

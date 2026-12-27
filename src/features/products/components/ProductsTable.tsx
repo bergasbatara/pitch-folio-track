@@ -56,10 +56,10 @@ export function ProductsTable({ products, onEdit, onDelete }: ProductsTableProps
                 </TableCell>
                 <TableCell>{PRODUCT_UNIT_LABELS[product.unit ?? 'pcs']}</TableCell>
                 <TableCell className="text-right">
-                  {product.buyPrice ? `Rp${product.buyPrice.toLocaleString('id-ID')}` : '-'}
+                  {product.buyPrice ? `Rp ${product.buyPrice.toLocaleString('id-ID')}` : '-'}
                 </TableCell>
                 <TableCell className="text-right">
-                  Rp{product.price.toLocaleString('id-ID')}
+                  Rp {product.price.toLocaleString('id-ID')}
                 </TableCell>
                 <TableCell className="text-right">{product.type === 'jasa' ? '—' : product.stock}
                   {product.type !== 'jasa' && <div className="text-xs text-muted-foreground">

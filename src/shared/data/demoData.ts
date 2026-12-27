@@ -28,6 +28,12 @@ export const generateDemoSales = (): Sale[] => {
     
     sales.push({
       id: `sale-${i}`,
+      status: 'posted',
+      transactionType: 'sale',
+      settlementType: 'cash',
+      subtotalAmount: quantity * product.price,
+      taxRate: 0,
+      taxAmount: 0,
       productId: product.id,
       productName: product.name,
       quantity,
@@ -78,6 +84,12 @@ export const generateDemoPurchases = (): Purchase[] => {
     
     purchases.push({
       id: `purchase-${i}`,
+      status: 'posted',
+      transactionType: 'purchase',
+      settlementType: 'cash',
+      subtotalCost: quantity * item.unitCost,
+      taxRate: 0,
+      taxAmount: 0,
       date: format(subDays(now, daysAgo), 'yyyy-MM-dd'),
       categoryId: item.categoryId,
       itemName: item.name,

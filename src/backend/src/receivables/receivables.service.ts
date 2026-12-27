@@ -50,8 +50,8 @@ export class ReceivablesService {
           status,
         },
       });
-      await this.upsertReceivableJournal(tx, companyId, receivable.id, receivable.amount, postedAt);
-      await this.upsertReceivablePaymentJournal(tx, companyId, receivable.id, receivable.paidAmount, postedAt);
+      await this.upsertReceivableJournal(tx, companyId, receivable.id, receivable.amount, postedAt, receivable.customerName);
+      await this.upsertReceivablePaymentJournal(tx, companyId, receivable.id, receivable.paidAmount, postedAt, receivable.customerName);
       return receivable;
     });
   }
@@ -103,7 +103,7 @@ export class ReceivablesService {
           status,
         },
       });
-      await this.upsertReceivableJournal(tx, companyId, updated.id, updated.amount, existing.createdAt);
+      await this.upsertReceivableJournal(tx, companyId, updated.id, updated.amount, existing.createdAt, updated.customerName);
 
       return updated;
     });
@@ -194,6 +194,7 @@ export class ReceivablesService {
     receivableId: string,
     amount: number,
     date: Date,
+    contact: string,
   ) {
     await this.ensureDefaultAccounts(tx, companyId);
     const arId = await this.getAccountIdByCode(tx, companyId, DEFAULT_ACCOUNT_CODES.receivable);
@@ -208,7 +209,7 @@ export class ReceivablesService {
         data: {
           companyId,
           date,
-          memo: `Piutang #${receivableId}`,
+          memo: `Piutang · ${contact}`,
           source: "receivable",
           sourceId: receivableId,
           status: "posted",
@@ -225,7 +226,7 @@ export class ReceivablesService {
 
     await tx.journalEntry.update({
       where: { id: existing.id },
-      data: { date, memo: `Piutang #${receivableId}`, status: "posted" },
+      data: { date, memo: `Piutang · ${contact}`, status: "posted" },
     });
     await tx.journalLine.deleteMany({ where: { entryId: existing.id } });
     await tx.journalLine.createMany({
@@ -242,6 +243,7 @@ export class ReceivablesService {
     receivableId: string,
     paidAmount: number,
     date: Date,
+    contact: string,
   ) {
     await this.ensureDefaultAccounts(tx, companyId);
     const cashId = await this.getAccountIdByCode(tx, companyId, DEFAULT_ACCOUNT_CODES.cash);
@@ -263,7 +265,7 @@ export class ReceivablesService {
         data: {
           companyId,
           date,
-          memo: `Pembayaran Piutang #${receivableId}`,
+          memo: `Pembayaran Piutang · ${contact}`,
           source: "receivable_payment",
           sourceId: receivableId,
           status: "posted",
@@ -280,7 +282,7 @@ export class ReceivablesService {
 
     await tx.journalEntry.update({
       where: { id: existing.id },
-      data: { date, memo: `Pembayaran Piutang #${receivableId}`, status: "posted" },
+      data: { date, memo: `Pembayaran Piutang · ${contact}`, status: "posted" },
     });
     await tx.journalLine.deleteMany({ where: { entryId: existing.id } });
     await tx.journalLine.createMany({

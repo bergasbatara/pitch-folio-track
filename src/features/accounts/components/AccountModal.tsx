@@ -75,7 +75,7 @@ export function AccountModal({ isOpen, onClose, onSubmit, account }: AccountModa
               <SelectContent>{BALANCES.map((b) => <SelectItem key={b.value} value={b.value}>{b.label}</SelectItem>)}</SelectContent>
             </Select>
           </div>
-          <div className="flex justify-end gap-2 pt-4">
+          <div className="flex flex-wrap justify-end gap-2 pt-4">
             <Button type="button" variant="outline" onClick={onClose}>Batal</Button>
             <Button type="submit" disabled={!form.code || !form.name}>Simpan</Button>
           </div>

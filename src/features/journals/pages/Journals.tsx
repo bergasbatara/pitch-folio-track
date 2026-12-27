@@ -59,7 +59,7 @@ export default function Journals() {
   const { totalDebit, totalCredit } = getDisplayTotalsForEntries(filtered.filter((entry) => entry.status !== 'draft'));
   const draftEntries = filtered.filter((entry) => entry.status === 'draft');
   const draftTotals = getDisplayTotalsForEntries(draftEntries);
-  const fmt = (value: number) => `Rp${value.toLocaleString('id-ID')}`;
+  const fmt = (value: number) => `Rp ${value.toLocaleString('id-ID')}`;
 
   const handleSubmit = async (data: JournalFormData) => {
     try {
@@ -104,7 +104,7 @@ export default function Journals() {
   return (
     <MainLayout>
       <div className="space-y-6">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap gap-3 items-center justify-between">
           <div>
             <h1 className="text-2xl font-bold text-foreground">Jurnal Umum</h1>
             <p className="text-muted-foreground">Jurnal operasional dibuat otomatis. Koreksi manual dicatat sebagai jurnal penyesuaian.</p>
@@ -116,7 +116,7 @@ export default function Journals() {
         </div>
 
         <Tabs value={view} onValueChange={(value) => setView(value as JournalView)}>
-          <TabsList className="grid w-full max-w-2xl grid-cols-4">
+          <TabsList className="grid w-full max-w-2xl h-auto grid-cols-2 sm:grid-cols-4">
             <TabsTrigger value="all">Semua</TabsTrigger>
             <TabsTrigger value="operational">Operasional</TabsTrigger>
             <TabsTrigger value="adjustment">Penyesuaian</TabsTrigger>

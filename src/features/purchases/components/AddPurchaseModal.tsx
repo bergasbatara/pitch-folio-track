@@ -236,7 +236,7 @@ export function AddPurchaseModal({
             <div className="space-y-2">
               <Label>Total</Label>
               <div className="flex h-10 items-center rounded-lg border border-border bg-muted px-3 text-sm font-medium">
-                Rp{Math.round(totalCost).toLocaleString('id-ID')}
+                Rp {Math.round(totalCost).toLocaleString('id-ID')}
               </div>
             </div>
           </div>
@@ -244,17 +244,17 @@ export function AddPurchaseModal({
           <div className="rounded-lg border border-border bg-muted/40 p-3 space-y-2">
             <div className="flex items-center justify-between text-sm">
               <span className="text-muted-foreground">DPP</span>
-              <span className="font-medium">Rp{subtotalCost.toLocaleString('id-ID')}</span>
+              <span className="font-medium">Rp {subtotalCost.toLocaleString('id-ID')}</span>
             </div>
             <div className="flex items-center justify-between text-sm">
               <span className="text-muted-foreground">
                 Pajak {taxRate > 0 ? `(${taxRate.toLocaleString('id-ID')}%)` : ''}
               </span>
-              <span className="font-medium">Rp{taxAmount.toLocaleString('id-ID')}</span>
+              <span className="font-medium">Rp {taxAmount.toLocaleString('id-ID')}</span>
             </div>
             <div className="flex items-center justify-between border-t border-border pt-2">
-              <span className="text-sm text-muted-foreground">Grand Total</span>
-              <span className="text-base font-semibold">Rp{Math.round(totalCost).toLocaleString('id-ID')}</span>
+              <span className="text-sm text-muted-foreground">Total akhir</span>
+              <span className="text-base font-semibold">Rp {Math.round(totalCost).toLocaleString('id-ID')}</span>
             </div>
           </div>
 
@@ -266,10 +266,10 @@ export function AddPurchaseModal({
                 {Number(unitCost || 0).toLocaleString('id-ID')}
               </p>
               <p>
-                Pajak = Rp{subtotalCost.toLocaleString('id-ID')} x {taxRate.toLocaleString('id-ID')}%
+                Pajak = Rp {subtotalCost.toLocaleString('id-ID')} x {taxRate.toLocaleString('id-ID')}%
               </p>
               <p>
-                Grand Total = DPP + Pajak = Rp{Math.round(totalCost).toLocaleString('id-ID')}
+                Total akhir = DPP + Pajak = Rp {Math.round(totalCost).toLocaleString('id-ID')}
               </p>
             </div>
           </div>

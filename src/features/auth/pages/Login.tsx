@@ -1,3 +1,4 @@
+import { PasswordInput, passwordHelp, validPassword } from '../components/PasswordInput';
 import { BrandMark } from '@/components/BrandMark';
 import { brand } from '@/lib/brand';
 import { useState } from 'react';
@@ -10,12 +11,9 @@ import { Label } from '@/components/ui/label';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useToast } from '@/components/ui/use-toast';
-import { Mail, Lock, User, LogIn } from 'lucide-react';
+import { Mail, User, LogIn } from 'lucide-react';
 
-const PASSWORD_POLICY_MESSAGE =
-  'Password minimal 8 karakter dan harus mengandung huruf besar, huruf kecil, angka, dan simbol.';
-
-export default function Login() {
+export default function Login({ initialTab = 'login' }: { initialTab?: 'login' | 'register' }) {
   const navigate = useNavigate();
   const { login, register } = useAuth();
   const { resetOnboarding } = useOnboarding();
@@ -25,6 +23,7 @@ export default function Login() {
   const [loginPassword, setLoginPassword] = useState('');
   const [registerEmail, setRegisterEmail] = useState('');
   const [registerPassword, setRegisterPassword] = useState('');
+  const [confirmation, setConfirmation] = useState('');
   const [registerName, setRegisterName] = useState('');
   const [isLoading, setIsLoading] = useState(false);
 
@@ -33,13 +32,13 @@ export default function Login() {
     setIsLoading(true);
     
     try {
-      const success = await login(loginEmail, loginPassword);
+      const success = await login(loginEmail.trim(), loginPassword);
       if (success) {
-        toast({ title: 'Login berhasil', description: 'Selamat datang kembali!' });
-        navigate('/');
+        toast({ title: 'Berhasil masuk', description: 'Selamat datang kembali!' });
+        navigate('/', { replace: true });
       }
     } catch (error) {
-      toast({ title: 'Login gagal', description: 'Email atau password salah', variant: 'destructive' });
+      toast({ title: 'Gagal masuk', description: 'Email atau kata sandi salah', variant: 'destructive' });
     } finally {
       setIsLoading(false);
     }
@@ -48,19 +47,17 @@ export default function Login() {
   const handleRegister = async (e: React.FormEvent) => {
     e.preventDefault();
 
-    if (registerPassword.length < 8 || !/(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9])/.test(registerPassword)) {
-      toast({
-        title: 'Password tidak memenuhi syarat',
-        description: PASSWORD_POLICY_MESSAGE,
-        variant: 'destructive',
-      });
+    if (!registerName.trim() || !validPassword(registerPassword) || registerPassword !== confirmation) {
+      const description = !registerName.trim() ? 'Masukkan nama lengkap.' :
+        !validPassword(registerPassword) ? passwordHelp : 'Konfirmasi kata sandi tidak cocok.';
+      toast({ title: 'Periksa data pendaftaran', description, variant: 'destructive' });
       return;
     }
 
     setIsLoading(true);
     
     try {
-      await register(registerEmail, registerPassword, registerName);
+      await register(registerEmail.trim(), registerPassword, registerName.trim());
       resetOnboarding();
       toast({ title: 'Registrasi berhasil', description: 'Akun Anda telah dibuat' });
       navigate('/onboarding/welcome');
@@ -82,7 +79,7 @@ export default function Login() {
           <CardDescription>Masuk atau buat akun untuk melanjutkan</CardDescription>
         </CardHeader>
         <CardContent>
-          <Tabs defaultValue="login" className="w-full">
+          <Tabs defaultValue={initialTab} className="w-full">
             <TabsList className="grid w-full grid-cols-2">
               <TabsTrigger value="login">Masuk</TabsTrigger>
               <TabsTrigger value="register">Daftar</TabsTrigger>
@@ -96,7 +93,7 @@ export default function Login() {
                     <Mail className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
                     <Input
                       id="login-email"
-                      type="email"
+                      type="email" autoComplete="email"
                       placeholder="email@example.com"
                       value={loginEmail}
                       onChange={(e) => setLoginEmail(e.target.value)}
@@ -106,26 +103,15 @@ export default function Login() {
                   </div>
                 </div>
                 <div className="space-y-2">
-                  <Label htmlFor="login-password">Password</Label>
-                  <div className="relative">
-                    <Lock className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
-                    <Input
-                      id="login-password"
-                      type="password"
-                      placeholder="••••••••"
-                      value={loginPassword}
-                      onChange={(e) => setLoginPassword(e.target.value)}
-                      className="pl-10"
-                      required
-                    />
-                  </div>
+                  <Label htmlFor="login-password">Kata sandi</Label>
+                  <PasswordInput id="login-password" label="kata sandi" autoComplete="current-password" minLength={6} value={loginPassword} onChange={(e) => setLoginPassword(e.target.value)} />
                 </div>
                 <div className="flex justify-end">
                   <Link
                     to="/forgot-password"
                     className="text-sm text-primary hover:underline font-medium"
                   >
-                    Lupa password?
+                    Lupa kata sandi?
                   </Link>
                 </div>
                 <Button type="submit" className="w-full" disabled={isLoading}>
@@ -142,7 +128,7 @@ export default function Login() {
                   <div className="relative">
                     <User className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
                     <Input
-                      id="register-name"
+                      id="register-name" autoComplete="name"
                       type="text"
                       placeholder="Nama lengkap"
                       value={registerName}
@@ -158,7 +144,7 @@ export default function Login() {
                     <Mail className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
                     <Input
                       id="register-email"
-                      type="email"
+                      type="email" autoComplete="email"
                       placeholder="email@example.com"
                       value={registerEmail}
                       onChange={(e) => setRegisterEmail(e.target.value)}
@@ -168,23 +154,16 @@ export default function Login() {
                   </div>
                 </div>
                 <div className="space-y-2">
-                  <Label htmlFor="register-password">Password</Label>
-                  <div className="relative">
-                    <Lock className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
-                    <Input
-                      id="register-password"
-                      type="password"
-                      placeholder="Min. 8 karakter + huruf besar/kecil, angka, simbol"
-                      value={registerPassword}
-                      onChange={(e) => setRegisterPassword(e.target.value)}
-                      className="pl-10"
-                      required
-                      minLength={8}
-                    />
-                  </div>
+                  <Label htmlFor="register-password">Kata sandi</Label>
+                  <PasswordInput id="register-password" label="kata sandi" value={registerPassword} onChange={(e) => setRegisterPassword(e.target.value)} />
                   <p className="text-xs text-muted-foreground">
                     Minimum 8 karakter, harus mengandung huruf besar, huruf kecil, angka, dan simbol.
                   </p>
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="confirm-password">Konfirmasi kata sandi</Label>
+                  <PasswordInput id="confirm-password" label="konfirmasi kata sandi" value={confirmation}
+                    onChange={e => setConfirmation(e.target.value)} />
                 </div>
                 <Button type="submit" className="w-full" disabled={isLoading}>
                   Daftar

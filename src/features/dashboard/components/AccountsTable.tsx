@@ -7,7 +7,7 @@ export function AccountsTable({ accounts }: { accounts: AssetBalance[] }) {
   return (
     <Card>
       <CardHeader><CardTitle className="text-base font-medium">Saldo Akun Aset</CardTitle></CardHeader>
-      <CardContent className="max-h-72 overflow-auto">
+      <CardContent className="max-h-72 overflow-auto" tabIndex={0} role="region" aria-label="Saldo akun · geser untuk melihat seluruh kolom">
         <table className="w-full text-sm">
           <thead><tr><th className="text-left">Akun</th><th className="text-right">Saldo Neto</th></tr></thead>
           <tbody>

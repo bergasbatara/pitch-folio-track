@@ -51,10 +51,10 @@ export function SalesChart({ sales, days = 7 }: SalesChartProps) {
         </div>
         <div className="text-right">
           <p className="text-2xl font-bold text-primary">
-            Rp{totalRevenue.toLocaleString('id-ID')}
+            Rp {totalRevenue.toLocaleString('id-ID')}
           </p>
           <p className="text-sm text-muted-foreground">
-            Rata-rata: Rp{Math.round(avgDailyRevenue).toLocaleString('id-ID')}/hari
+            Rata-rata: Rp {Math.round(avgDailyRevenue).toLocaleString('id-ID')}/hari
           </p>
         </div>
       </div>
@@ -81,7 +81,7 @@ export function SalesChart({ sales, days = 7 }: SalesChartProps) {
               fontSize={12}
               tickLine={false}
               axisLine={false}
-              tickFormatter={(value) => `Rp${value.toLocaleString('id-ID')}`}
+              tickFormatter={(value) => `Rp ${value.toLocaleString('id-ID')}`}
             />
             <Tooltip 
               contentStyle={{ 
@@ -90,7 +90,7 @@ export function SalesChart({ sales, days = 7 }: SalesChartProps) {
                 borderRadius: '8px',
                 color: 'hsl(210 40% 98%)'
               }}
-              formatter={(value: number) => [`Rp${value.toLocaleString('id-ID')}`, 'Pendapatan']}
+              formatter={(value: number) => [`Rp ${value.toLocaleString('id-ID')}`, 'Pendapatan']}
             />
             <Area 
               type="monotone" 

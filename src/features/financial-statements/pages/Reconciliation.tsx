@@ -107,7 +107,7 @@ function Comparison({id,name}: {id: string; name: string}) {
           </details>
           <Link className="text-primary underline" to={'/neraca-saldo?' + new URLSearchParams(ranges[i])}>Telusuri akun dan jurnal</Link>
         </div>)}</div>
-      <div className="rounded-xl border overflow-x-auto bg-card">
+      <div className="rounded-xl border overflow-x-auto bg-card" tabIndex={0} role="region" aria-label="Rekonsiliasi · geser untuk melihat seluruh kolom">
         <table className="w-full text-sm text-right tabular-nums">
           <thead><tr><th className="text-left p-3">Uraian</th>{ranges.map((r,i) => <th className="p-3 whitespace-nowrap" key={i}>{label(r)}</th>)}</tr></thead>
           {sections.map(({section,lines}) => <tbody key={section}>
