@@ -13,7 +13,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useToast } from '@/components/ui/use-toast';
 import { Mail, User, LogIn } from 'lucide-react';
 
-export default function Login({ initialTab = 'login' }: { initialTab?: 'login' | 'register' }) {
+export default function Login({ initialTab = 'login',destination }: { destination?:string;initialTab?: 'login' | 'register' }) {
   const navigate = useNavigate();
   const { login, register } = useAuth();
   const { resetOnboarding } = useOnboarding();
@@ -35,7 +35,7 @@ export default function Login({ initialTab = 'login' }: { initialTab?: 'login' |
       const success = await login(loginEmail.trim(), loginPassword);
       if (success) {
         toast({ title: 'Berhasil masuk', description: 'Selamat datang kembali!' });
-        navigate('/', { replace: true });
+        navigate(destination||'/', { replace: true });
       }
     } catch (error) {
       toast({ title: 'Gagal masuk', description: 'Email atau kata sandi salah', variant: 'destructive' });
@@ -60,7 +60,7 @@ export default function Login({ initialTab = 'login' }: { initialTab?: 'login' |
       await register(registerEmail.trim(), registerPassword, registerName.trim());
       resetOnboarding();
       toast({ title: 'Registrasi berhasil', description: 'Akun Anda telah dibuat' });
-      navigate('/onboarding/welcome');
+      navigate(destination||'/onboarding/welcome',{replace:true});
     } catch (error) {
       const description = error instanceof Error ? error.message : 'Registrasi gagal';
       toast({ title: 'Registrasi gagal', description, variant: 'destructive' });

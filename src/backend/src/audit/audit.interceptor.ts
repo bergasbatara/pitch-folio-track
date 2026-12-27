@@ -50,7 +50,7 @@ export class AuditInterceptor implements NestInterceptor {
     const metadata = {
       params: redact(req.params),
       query: redact(req.query),
-      body: redact(req.body),
+      body: req.body?.rows ? {count:req.body.rows.length,dataset:req.body.dataset} : redact(req.body),
     } as Record<string, unknown>;
 
     const action = `${method} ${route ?? ""}`.trim();

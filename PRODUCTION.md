@@ -128,3 +128,12 @@ Use this when you want to scale to many customers and avoid running Postgres you
   - container command: `npm run prisma:migrate:deploy && node dist/main`
 - **Frontend**: build with `VITE_API_URL=https://api.yourdomain.com`, upload `dist/` to S3, serve via CloudFront.
 - **CORS/CSRF**: set `FRONTEND_URL=https://app.yourdomain.com` and keep `CSRF_ENABLED=true` in production.
+
+### Company data recovery
+
+The import screen exports selected datasets only. Keep automated encrypted PostgreSQL backups and point-in-time recovery enabled. After a successful restore drill, set the backend environment variable `LAST_VERIFIED_BACKUP_AT` to the restored snapshot timestamp in ISO 8601 UTC and restart the backend. This optional operator report applies to the whole database. Clear it when verification is no longer reliable.
+
+1. Pause affected writes, record the incident time and company ID, and preserve the current database before recovery.
+2. Restore the chosen snapshot into an isolated instance with outbound integrations disabled. Check the schema version, company boundaries, journal balance, receivables, payables and inventory against known totals.
+3. For a single company, reconcile affected records separately to protect other tenants. Review changes since the recovery point and obtain approval before applying repairs.
+4. Verify totals and access controls again, document the recovery point and any lost writes, then resume service and monitor errors.

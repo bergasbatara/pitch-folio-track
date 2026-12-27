@@ -19,5 +19,5 @@ export function usePlanAccess() {
 
   const requiredTierFor = (pathname: string) => getRequiredTier(pathname);
 
-  return { currentTier, hasAccess, requiredTierFor, isLoading: companyLoading || isLoading };
+  return { role:company?.role,currentTier, hasAccess, requiredTierFor, isLoading: companyLoading || isLoading };
 }

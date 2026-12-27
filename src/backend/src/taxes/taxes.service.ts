@@ -65,9 +65,13 @@ export class TaxesService {
     await this.assertMember(userId, companyId);
     const existing = await this.prisma.taxCode.findFirst({
       where: { id: taxCodeId, companyId },
+      include: { _count: { select: { sales: true, purchases: true, journalEntries: true } } },
     });
     if (!existing) {
       throw new NotFoundException("Tax code not found");
+    }
+    if (dto.code && dto.code.toUpperCase() !== existing.code && Object.values(existing._count).some(Boolean)) {
+      throw new ConflictException("Kode pajak sudah digunakan");
     }
     if (dto.code) {
       const conflict = await this.prisma.taxCode.findFirst({
@@ -92,10 +96,12 @@ export class TaxesService {
     await this.assertMember(userId, companyId);
     const existing = await this.prisma.taxCode.findFirst({
       where: { id: taxCodeId, companyId },
+      include: { _count: { select: { sales: true, purchases: true, journalEntries: true } } },
     });
     if (!existing) {
       throw new NotFoundException("Tax code not found");
     }
+    if (Object.values(existing._count).some(Boolean)) throw new ConflictException("Kode pajak sudah digunakan");
     await this.prisma.taxCode.delete({ where: { id: taxCodeId } });
     return { success: true };
   }
@@ -109,7 +115,7 @@ export class TaxesService {
         throw new BadRequestException("Periode akuntansi sudah ditutup");
       }
       await this.ensureDefaultAccounts(tx, companyId);
-      const taxPayableId = await this.getAccountIdByCode(tx, companyId, DEFAULT_ACCOUNT_CODES.taxPayable);
+      let liabilityCode = DEFAULT_ACCOUNT_CODES.taxPayable;
       const cashId = await this.getAccountIdByCode(tx, companyId, DEFAULT_ACCOUNT_CODES.cash);
       let taxCodeId: string | undefined;
       if (dto.taxCodeId) {
@@ -119,8 +125,10 @@ export class TaxesService {
         if (!taxCode) {
           throw new NotFoundException("Tax code not found");
         }
+        if(/^(PPN|VAT)/i.test(taxCode.code))liabilityCode=DEFAULT_ACCOUNT_CODES.outputVat;
         taxCodeId = taxCode.id;
       }
+      const taxPayableId=await this.getAccountIdByCode(tx,companyId,liabilityCode);
       const entry = await tx.journalEntry.create({
         data: {
           companyId,

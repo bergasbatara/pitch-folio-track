@@ -480,7 +480,7 @@ export class JournalsService {
     const membership = await this.prisma.companyMember.findUnique({
       where: { userId_companyId: { userId, companyId } },
     });
-    if (!membership || membership.role !== "owner") {
+    if (!membership || !["owner","accountant"].includes(membership.role)) {
       throw new ForbiddenException("Owner role required");
     }
     return membership;

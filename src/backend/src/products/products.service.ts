@@ -1,3 +1,4 @@
+import type {Prisma} from "@prisma/client";
 import { postInventory } from "../common/inventory";
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
 import { PrismaService } from "../prisma/prisma.service";
@@ -38,10 +39,13 @@ export class ProductsService {
         throw new ConflictException("Product code already exists");
       }
     }
+    return this.prisma.$transaction(tx=>this.createWithinTx(tx,userId,companyId,dto,code));
+  }
+
+  async createWithinTx(tx:Prisma.TransactionClient,userId:string,companyId:string,dto:CreateProductDto,code:string){
     const stock = dto.stock ?? 0;
     const value = stock * (dto.buyPrice ?? 0);
     if (stock && (dto.type === "jasa" || !value)) throw new BadRequestException("Stok awal memerlukan barang dan harga beli");
-    return this.prisma.$transaction(async tx => {
       const date = new Date();
       const company = await tx.company.findUniqueOrThrow({ where: { id: companyId } });
       if (stock && company.closedThrough && date.toISOString().slice(0, 10) <= company.closedThrough.toISOString().slice(0, 10)) {
@@ -54,7 +58,6 @@ export class ProductsService {
       } });
       await postInventory(tx, companyId, product.id, date, value, "opening_product", "Stok awal " + product.name);
       return product;
-    });
   }
 
   async updateProduct(userId: string, companyId: string, productId: string, dto: UpdateProductDto) {

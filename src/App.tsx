@@ -1,3 +1,5 @@
+import Team,{Invitation} from '@/features/workspace/Team';
+import DataTransfer from '@/features/workspace/DataTransfer';
 import Invoices from "@/features/operations/Invoices";
 import Stock from "@/features/operations/Stock";
 import Bank from "@/features/operations/Bank";
@@ -57,6 +59,9 @@ const App = () => (
           <BrowserRouter>
             <Routes>
             {/* Public routes */}
+            <Route path="/tim" element={<Team/>}/>
+            <Route path="/undangan" element={<Invitation/>}/>
+            <Route path="/impor-data" element={<Gated><DataTransfer/></Gated>}/>
             <Route path="/login" element={<LoginPage />} />
             <Route path="/forgot-password" element={<ForgotPasswordPage />} />
             <Route path="/reset-password" element={<ResetPasswordPage />} />

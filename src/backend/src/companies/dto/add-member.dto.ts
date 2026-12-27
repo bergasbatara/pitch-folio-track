@@ -6,6 +6,6 @@ export class AddMemberDto {
 
   @IsOptional()
   @IsString()
-  @IsIn(["owner", "admin", "member"])
+  @IsIn(["accountant","cashier","sales_admin","warehouse","member"])
   role?: string;
 }

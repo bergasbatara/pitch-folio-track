@@ -421,6 +421,7 @@ export class PurchasesService {
     if (!taxCode) {
       throw new NotFoundException("Tax code not found");
     }
+    if(/^PPH/i.test(taxCode.code))throw new BadRequestException("Gunakan register bukti potong untuk PPh");
     return taxCode;
   }
 

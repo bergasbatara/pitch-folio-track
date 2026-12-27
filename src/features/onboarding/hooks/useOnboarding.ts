@@ -22,7 +22,7 @@ export function useOnboarding() {
   };
 
   return {
-    ...state,
+    ...state, role:company?.role,
     completeStep,
     completeOnboarding,
     resetOnboarding,

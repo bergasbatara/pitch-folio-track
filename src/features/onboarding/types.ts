@@ -1,4 +1,5 @@
 export interface CompanyProfile {
+  role?:string;
   id: string;
   name: string;
   address: string;

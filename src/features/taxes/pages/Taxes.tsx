@@ -1,3 +1,5 @@
+import { useQueryClient } from '@tanstack/react-query';
+import {TaxRegister} from '@/features/workspace/TaxRegister';
 import { useState } from 'react';
 import { MainLayout } from '@/components/layout/MainLayout';
 import { Button } from '@/components/ui/button';
@@ -26,6 +28,7 @@ export default function Taxes() {
   const [settlementMemo, setSettlementMemo] = useState('');
   const [settlementTaxCodeId, setSettlementTaxCodeId] = useState('');
   const [isPosting, setIsPosting] = useState(false);
+  const cache = useQueryClient();
   const { company, error: companyError } = useCompanyProfile();
   const { taxCodes, addTaxCode, updateTaxCode, deleteTaxCode, error: taxCodesError } = useTaxCodes(company?.id);
   const { toast } = useToast();
@@ -84,6 +87,7 @@ export default function Taxes() {
         throw new Error(body.message ?? 'Gagal memposting jurnal pajak');
       }
       toast({ title: 'Pembayaran pajak berhasil diposting' });
+      void cache.invalidateQueries({ queryKey: ['tax-register', company.id] });
       setSettlementAmount('');
       setSettlementMemo('');
       setSettlementTaxCodeId('');
@@ -104,6 +108,7 @@ export default function Taxes() {
           </div>
           <Button onClick={() => setIsModalOpen(true)} className="gap-2"><Plus className="h-4 w-4" />Tambah Pajak</Button>
         </div>
+        {company?.id&&<TaxRegister id={company.id} role={company.role}/>}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           <div className="p-4 rounded-xl bg-card border border-border">
             <div className="flex items-center gap-3">
@@ -159,7 +164,7 @@ export default function Taxes() {
               />
             </div>
             <div className="md:col-span-4 flex justify-end">
-              <Button type="submit" disabled={isPosting}>
+              <Button type="submit" disabled={isPosting || company?.role !== 'owner'}>
                 {isPosting ? 'Memposting...' : 'Posting Jurnal Pajak'}
               </Button>
             </div>

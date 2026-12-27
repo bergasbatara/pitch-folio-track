@@ -27,10 +27,13 @@ export class OpeningBalanceItemsService {
 
   async create(userId: string, companyId: string, dto: CreateOpeningBalanceItemDto) {
     await this.assertOwner(userId, companyId);
+    return this.prisma.$transaction(tx=>this.createWithinTx(tx,companyId,dto));
+  }
+
+  async createWithinTx(tx: Prisma.TransactionClient,companyId:string,dto:CreateOpeningBalanceItemDto){
     const asOfDate = dto.asOfDate ?? new Date();
     const memo = dto.memo?.trim() || this.defaultMemo(dto.kind);
 
-    return this.prisma.$transaction(async (tx) => {
       await this.assertOpen(tx, companyId, asOfDate);
       const account = await this.getAccount(tx, companyId, dto.accountId);
       this.assertKindMatchesAccount(dto.kind, account.type);
@@ -67,7 +70,6 @@ export class OpeningBalanceItemsService {
         data: { journalEntryId: entry.id },
         include: { account: { select: { id: true, code: true, name: true, type: true } } },
       });
-    });
   }
 
   async update(userId: string, companyId: string, itemId: string, dto: UpdateOpeningBalanceItemDto) {

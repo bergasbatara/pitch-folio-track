@@ -1,3 +1,4 @@
+import {AccessInterceptor} from "./companies/access.interceptor";
 import { Module } from "@nestjs/common";
 import { APP_GUARD, APP_INTERCEPTOR } from "@nestjs/core";
 import { ConfigModule } from "@nestjs/config";
@@ -124,6 +125,7 @@ const parseKeyPairs = (raw: unknown): Array<{ kid: string; secret: string }> => 
   providers: [
     AppService,
     { provide: APP_GUARD, useClass: ThrottlerGuard },
+    { provide: APP_INTERCEPTOR, useClass: AccessInterceptor },
     { provide: APP_INTERCEPTOR, useClass: AuditInterceptor },
   ],
 })

@@ -55,6 +55,9 @@ model DocumentCounter {
 }
 
 model Company {
+  invitations TeamInvitation[]
+  withholdingRecords WithholdingRecord[]
+  importBatches ImportBatch[]
   documentCounters DocumentCounter[]
   id        String   @id @default(uuid())
   name      String
@@ -85,6 +88,7 @@ model Company {
 }
 
 model CompanyMember {
+  selectedAt DateTime?
   id        String   @id @default(uuid())
   userId    String
   companyId String
@@ -517,4 +521,44 @@ model BankMatch {
   actor String
   createdAt DateTime @default(now())
   @@unique([companyId,accountId,statementKey])
+}
+
+model TeamInvitation {
+  id String @id @default(uuid())
+  companyId String
+  company Company @relation(fields:[companyId], references:[id], onDelete:Cascade)
+  email String
+  role String
+  digest String @unique
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  @@unique([companyId,email])
+}
+
+model WithholdingRecord {
+  id String @id @default(uuid())
+  companyId String
+  company Company @relation(fields:[companyId], references:[id], onDelete:Cascade)
+  date DateTime
+  reference String
+  counterparty String
+  kind String
+  direction String
+  base Int
+  amount Int
+  actor String
+  createdAt DateTime @default(now())
+  @@unique([companyId,reference,direction])
+}
+
+model ImportBatch {
+  id String @id @default(uuid())
+  companyId String
+  company Company @relation(fields:[companyId], references:[id], onDelete:Cascade)
+  fingerprint String
+  dataset String
+  count Int
+  actor String
+  createdAt DateTime @default(now())
+  @@unique([companyId,fingerprint])
 }

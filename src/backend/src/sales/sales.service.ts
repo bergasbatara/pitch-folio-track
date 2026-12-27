@@ -96,7 +96,7 @@ export class SalesService {
         },
       });
 
-      await this.syncSaleSettlement(tx, companyId, sale, product.name);
+      await this.syncSaleSettlement(tx, companyId, sale, product.name, /^(PPN|VAT)/i.test(taxCode?.code??"") ? DEFAULT_ACCOUNT_CODES.outputVat : DEFAULT_ACCOUNT_CODES.taxPayable);
       if (costOfGoods) await postInventory(tx, companyId, sale.id, effectiveDate, costOfGoods, "sale_cost", "HPP " + documentNumber);
       return { ...sale, productName: product.name, taxCodeName: sale.taxCode?.name ?? null };
     });
@@ -363,6 +363,7 @@ export class SalesService {
     if (!taxCode) {
       throw new NotFoundException("Tax code not found");
     }
+    if(/^PPH/i.test(taxCode.code))throw new BadRequestException("Gunakan register bukti potong untuk PPh");
     return taxCode;
   }
 
@@ -456,11 +457,12 @@ export class SalesService {
     totalPrice: number,
     soldAt: Date,
     documentNumber: string | null,
+    liabilityCode: string,
   ) {
     await this.ensureDefaultAccounts(tx, companyId);
     const cashId = await this.getAccountIdByCode(tx, companyId, DEFAULT_ACCOUNT_CODES.cash);
     const revenueId = await this.getAccountIdByCode(tx, companyId, DEFAULT_ACCOUNT_CODES.revenue);
-    const taxPayableId = await this.getAccountIdByCode(tx, companyId, DEFAULT_ACCOUNT_CODES.taxPayable);
+    const taxPayableId = await this.getAccountIdByCode(tx, companyId, liabilityCode);
 
     const existing = await tx.journalEntry.findFirst({
       where: { companyId, source: "sale", sourceId: saleId },
@@ -502,6 +504,7 @@ export class SalesService {
       settlementType: string;
     },
     productName: string,
+    liabilityCode:string,
   ) {
     const linkedReceivable = await tx.receivable.findFirst({
       where: { companyId, saleId: sale.id },
@@ -522,7 +525,7 @@ export class SalesService {
         sale.taxAmount,
         sale.totalPrice,
         sale.soldAt,
-        sale.documentNumber,
+        sale.documentNumber,liabilityCode,
       );
       return;
     }
@@ -530,7 +533,7 @@ export class SalesService {
     await tx.journalEntry.deleteMany({
       where: { companyId, source: "sale", sourceId: sale.id },
     });
-    await this.upsertReceivableForSale(tx, companyId, sale, productName, linkedReceivable ?? undefined);
+    await this.upsertReceivableForSale(tx, companyId, sale, productName,liabilityCode, linkedReceivable ?? undefined);
   }
 
   private async deleteReceivableForSale(
@@ -555,6 +558,7 @@ export class SalesService {
     companyId: string,
     sale: { documentNumber: string | null; dueDate: Date | null; customerName: string | null; id: string; subtotalAmount: number; taxAmount: number; totalPrice: number; soldAt: Date },
     productName: string,
+    liabilityCode:string,
     existing?: {
       id: string;
       paidAmount: number;
@@ -563,7 +567,7 @@ export class SalesService {
     await this.ensureDefaultAccounts(tx, companyId);
     const receivableAccountId = await this.getAccountIdByCode(tx, companyId, DEFAULT_ACCOUNT_CODES.receivable);
     const revenueId = await this.getAccountIdByCode(tx, companyId, DEFAULT_ACCOUNT_CODES.revenue);
-    const taxPayableId = await this.getAccountIdByCode(tx, companyId, DEFAULT_ACCOUNT_CODES.taxPayable);
+    const taxPayableId = await this.getAccountIdByCode(tx, companyId, liabilityCode);
     const cashId = await this.getAccountIdByCode(tx, companyId, DEFAULT_ACCOUNT_CODES.cash);
     const paidAmount = Math.min(existing?.paidAmount ?? 0, sale.totalPrice);
     const dueDate = sale.dueDate ?? sale.soldAt;

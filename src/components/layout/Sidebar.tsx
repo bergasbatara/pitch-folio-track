@@ -1,3 +1,4 @@
+import {canVisit} from '@/features/workspace/roles';
 import { useEffect, useState } from 'react';
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
 import { Menu } from 'lucide-react';
@@ -87,7 +88,7 @@ const sections: NavSection[] = [
   },
   {
     label: 'Akun',
-    items: [{ name: 'Langganan', href: '/langganan', icon: Crown }],
+    items: [{name:'Tim dan perusahaan',href:'/tim',icon:Users},{name:'Impor dan ekspor',href:'/impor-data',icon:FileText},{ name: 'Langganan', href: '/langganan', icon: Crown }],
   },
 ];
 
@@ -98,7 +99,7 @@ interface SidebarProps {
 export function Sidebar({ onAddMetric }: SidebarProps) {
   const location = useLocation();
   const { user, logout } = useAuth();
-  const { hasAccess, requiredTierFor, isLoading } = usePlanAccess();
+  const { role,hasAccess, requiredTierFor, isLoading } = usePlanAccess();
 
   const [open, setOpen] = useState(false);
   useEffect(() => {
@@ -118,7 +119,7 @@ export function Sidebar({ onAddMetric }: SidebarProps) {
         </Link>
 
         <nav aria-label="Navigasi utama" className="min-h-40 flex-1 space-y-5 px-3 py-4 overflow-y-auto">
-          {sections.map((section) => (
+          {sections.map(s=>({...s,items:s.items.filter(i=>canVisit(role,i.href))})).filter(s=>s.items.length).map((section) => (
             <div key={section.label} className="space-y-1">
               <p className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-wider text-sidebar-foreground/40">
                 {section.label}
@@ -168,10 +169,10 @@ export function Sidebar({ onAddMetric }: SidebarProps) {
         )}
 
         <div className="border-t border-sidebar-border p-3">
-          <Link to="/settings" className="sidebar-link">
+          {canVisit(role,"/settings")&&<Link to="/settings" className="sidebar-link">
             <Settings className="h-5 w-5" />
             Pengaturan
-          </Link>
+          </Link>}
         </div>
       </div>
   );

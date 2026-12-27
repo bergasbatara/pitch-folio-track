@@ -47,7 +47,7 @@ export class CompaniesService {
     const membership = await this.prisma.companyMember.findFirst({
       where: { userId },
       include: { company: true },
-      orderBy: { createdAt: "asc" },
+      orderBy: [{selectedAt:{sort:"desc",nulls:"last"}},{createdAt:"asc"},{id:"asc"}],
     });
     if (!membership) {
       throw new NotFoundException("No company found for user");
@@ -137,6 +137,7 @@ export class CompaniesService {
     if (!membership) {
       throw new NotFoundException("Membership not found");
     }
+    if(membership.role==="owner")throw new ForbiddenException("Cannot remove owner");
     await this.prisma.companyMember.delete({
       where: { userId_companyId: { userId: memberUserId, companyId } },
     });

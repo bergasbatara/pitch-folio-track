@@ -1,4 +1,5 @@
-import { Navigate } from 'react-router-dom';
+import {canVisit,landing} from '@/features/workspace/roles';
+import { Navigate,useLocation } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { useOnboarding } from '@/features/onboarding';
 
@@ -8,7 +9,8 @@ interface ProtectedRouteProps {
 
 export function ProtectedRoute({ children }: ProtectedRouteProps) {
   const { user, isLoading } = useAuth();
-  const { completed, isLoading: isOnboardingLoading } = useOnboarding();
+  const {pathname}=useLocation();
+  const { role,completed, isLoading: isOnboardingLoading } = useOnboarding();
 
   if (isLoading || (user && isOnboardingLoading)) {
     return (
@@ -27,5 +29,6 @@ export function ProtectedRoute({ children }: ProtectedRouteProps) {
     return <Navigate to="/onboarding/welcome" replace />;
   }
 
+  if(!canVisit(role,pathname))return <Navigate to={pathname==='/'?landing(role):'/tim'} replace/>;
   return <>{children}</>;
 }

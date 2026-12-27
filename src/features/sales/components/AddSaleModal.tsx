@@ -194,7 +194,7 @@ export function AddSaleModal({
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value={NO_TAX}>Tanpa pajak</SelectItem>
-                {taxCodes.map((taxCode) => (
+                {taxCodes.filter(t=>!/^PPH/i.test(t.code)).map((taxCode) => (
                   <SelectItem key={taxCode.id} value={taxCode.id}>
                     {taxCode.name} ({taxCode.rate.toLocaleString('id-ID')}%)
                   </SelectItem>
