@@ -39,6 +39,7 @@ export const DEFAULT_ACCOUNTS = [
   { code: DEFAULT_ACCOUNT_CODES.capital, name: "Modal", type: "equity", normalBalance: "credit", isSystem: true },
   { code: DEFAULT_ACCOUNT_CODES.revenue, name: "Penjualan", type: "revenue", normalBalance: "credit", isSystem: true },
   { code: DEFAULT_ACCOUNT_CODES.purchases, name: "Pembelian", type: "expense", normalBalance: "debit", isSystem: true },
+  { code: "6008", name: "Beban Selisih Persediaan", type: "expense", normalBalance: "debit", isSystem: true },
   { code: DEFAULT_ACCOUNT_CODES.cogs, name: "HPP", type: "expense", normalBalance: "debit", isSystem: true },
   { code: DEFAULT_ACCOUNT_CODES.depreciationExpense, name: "Beban Penyusutan", type: "expense", normalBalance: "debit", isSystem: true },
   { code: DEFAULT_ACCOUNT_CODES.bank, name: "Rekening Bank", type: "asset", normalBalance: "debit", isSystem: true },

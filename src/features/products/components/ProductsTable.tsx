@@ -22,9 +22,9 @@ export function ProductsTable({ products, onEdit, onDelete }: ProductsTableProps
     );
   }
 
-  const getStockStatus = (stock: number) => {
+  const getStockStatus = (stock: number,minimum=10) => {
     if (stock === 0) return { label: 'Stok Habis', variant: 'destructive' as const };
-    if (stock < 10) return { label: 'Stok Rendah', variant: 'secondary' as const };
+    if (stock <= minimum) return { label: 'Stok Rendah', variant: 'secondary' as const };
     return { label: 'Tersedia', variant: 'default' as const };
   };
 
@@ -46,7 +46,7 @@ export function ProductsTable({ products, onEdit, onDelete }: ProductsTableProps
         </TableHeader>
         <TableBody>
           {products.map((product) => {
-            const status = getStockStatus(product.stock);
+            const status = getStockStatus(product.stock,product.minimumStock);
             return (
               <TableRow key={product.id}>
                 <TableCell className="font-medium">{product.name}</TableCell>
@@ -67,7 +67,7 @@ export function ProductsTable({ products, onEdit, onDelete }: ProductsTableProps
                   </div>}
                 </TableCell>
                 <TableCell>
-                  <Badge variant={status.variant}>{status.label}</Badge>
+                  {product.type === 'jasa' ? '—' : <Badge variant={status.variant}>{status.label}</Badge>}
                 </TableCell>
                 <TableCell>
                   <div className="flex gap-1">

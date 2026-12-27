@@ -82,10 +82,11 @@ export default function COGS() {
   }, [company?.id, current, from, to, reportKey, toast]);
 
   const {
-    beginningInventory, endingInventory, purchasedValue, inventoryDifference, openingInventory, cogs, totalRevenue, grossProfit, grossProfitMargin,
+    beginningInventory, endingInventory, purchasedValue, inventoryDifference, openingInventory, adjustments, cogs, totalRevenue, grossProfit, grossProfitMargin,
   } = getCogsValues(report, startBalance?.categories ?? EMPTY_BALANCE, endBalance?.categories ?? EMPTY_BALANCE);
   const margin = totalRevenue > 0 ? grossProfitMargin.toLocaleString('id-ID', {maximumFractionDigits: 1}) + '%' : 'Tidak tersedia (pendapatan nol atau negatif)';
   const hppComponents = [
+    { label: 'Penyesuaian stok', value: adjustments },
     { label: 'Persediaan Awal', value: beginningInventory },
     { label: 'Pencatatan saldo awal', value: openingInventory },
     { label: 'Pembelian Bersih', value: purchasedValue },
@@ -111,6 +112,7 @@ export default function COGS() {
     
     doc.text(`Pencatatan saldo awal: ${formatCurrency(openingInventory)}`, 20, 135);
     doc.text(`Selisih persediaan terhadap HPP jurnal: ${formatCurrency(inventoryDifference)}`, 20, 145);
+    doc.text(`Penyesuaian stok: ${formatCurrency(adjustments)}`, 20, 155);
     doc.save(`HPP_${from}_${to}.pdf`);
   };
 

@@ -29,12 +29,14 @@ const sections: NavSection[] = [
     items: [
       { name: 'Penjualan', href: '/sales', icon: ShoppingCart },
       { name: 'Pembelian', href: '/purchases', icon: ShoppingBag },
+      { name: 'Faktur & Umur Tagihan', href: '/faktur', icon: FileText },
     ],
   },
   {
     label: 'Data Master',
     items: [
       { name: 'Produk', href: '/products', icon: Package },
+      { name: 'Persediaan', href: '/persediaan', icon: Package },
       { name: 'Pelanggan', href: '/pelanggan', icon: Users },
       { name: 'Pemasok', href: '/supplier', icon: Truck },
     ],
@@ -43,6 +45,7 @@ const sections: NavSection[] = [
     label: 'Keuangan',
     items: [
       { name: 'Kas & Bank', href: '/kas-bank', icon: Wallet },
+      { name: 'Rekonsiliasi Bank', href: '/rekonsiliasi-bank', icon: Building2 },
       { name: 'Piutang', href: '/piutang', icon: TrendingUp },
       { name: 'Utang', href: '/hutang', icon: TrendingDown },
       { name: 'Aset', href: '/aset-tetap', icon: Building2 },

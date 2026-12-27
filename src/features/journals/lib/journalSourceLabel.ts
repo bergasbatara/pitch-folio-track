@@ -4,6 +4,8 @@ const SOURCE_LABELS: Record<string, string> = {
   cash_transfer: 'Transfer',
   sale_cost: 'HPP penjualan',
   sale_cost_reversal: 'Pembalikan HPP',
+  stock_gain: 'Selisih stok lebih',
+  stock_loss: 'Selisih stok kurang',
   opening_product: 'Stok awal',
   sale: 'Penjualan',
   purchase: 'Pembelian',

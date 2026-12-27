@@ -2,6 +2,7 @@ export type ProductType = 'barang' | 'jasa';
 export type ProductUnit = 'pcs' | 'box' | 'gr' | 'kg' | 'liter' | 'meter' | 'unit' | 'lusin' | 'rim' | 'lainnya';
 
 export interface Product {
+  minimumStock?: number;
   inventoryValue?: string | null;
   id: string;
   code?: string | null;

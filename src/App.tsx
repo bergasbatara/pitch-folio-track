@@ -1,3 +1,6 @@
+import Invoices from "@/features/operations/Invoices";
+import Stock from "@/features/operations/Stock";
+import Bank from "@/features/operations/Bank";
 import Reconciliation from "@/features/financial-statements/pages/Reconciliation";
 import LedgerPage from "@/features/ledger/LedgerPage";
 import CashBank from "@/features/cash-bank/CashBank";
@@ -80,6 +83,9 @@ const App = () => (
             <Route path="/aset-tetap" element={<Gated><FixedAssetsPage /></Gated>} />
             <Route path="/pajak" element={<Gated><TaxesPage /></Gated>} />
             <Route path="/laba-rugi" element={<Gated><FinancialStatementsPage /></Gated>} />
+            <Route path="/faktur" element={<Gated><Invoices /></Gated>} />
+            <Route path="/persediaan" element={<Gated><Stock /></Gated>} />
+            <Route path="/rekonsiliasi-bank" element={<Gated><Bank /></Gated>} />
             <Route path="/rekonsiliasi" element={<Gated><Reconciliation /></Gated>} />
             <Route path="/neraca" element={<Gated><BalanceSheetPage /></Gated>} />
             <Route path="/arus-kas" element={<Gated><CashFlowPage /></Gated>} />

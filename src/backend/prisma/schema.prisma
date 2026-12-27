@@ -99,6 +99,11 @@ model CompanyMember {
 }
 
 model Product {
+  minimumStock Int @default(10)
+  barcode String?
+  warehouses Json @default("[]")
+  stockEvents StockEvent[]
+  @@unique([companyId, barcode])
   inventoryValue Decimal? @db.Decimal(20, 0)
   inventoryAsOf DateTime?
   id        String   @id @default(uuid())
@@ -123,6 +128,8 @@ model Product {
 }
 
 model Sale {
+  billingNumber String?
+  billingItem String?
   costOfGoods Int?
   documentNumber String?
   dueDate DateTime?
@@ -432,6 +439,7 @@ model OpeningBalanceItem {
 }
 
 model JournalLine {
+  bankMatch BankMatch?
   id        String   @id @default(uuid())
   entryId   String
   accountId String
@@ -481,4 +489,32 @@ model AuditLog {
 
   @@index([companyId])
   @@index([userId])
+}
+
+model StockEvent {
+  id Int @id @default(autoincrement())
+  productId String
+  product Product @relation(fields: [productId], references: [id], onDelete: Restrict)
+  date DateTime
+  reason String
+  quantity Int
+  balance Int
+  valueChange Int
+  value Decimal @db.Decimal(20,0)
+  actor String?
+  @@index([productId,id])
+}
+
+model BankMatch {
+  lineId String @id
+  line JournalLine @relation(fields: [lineId], references: [id], onDelete: Restrict)
+  companyId String
+  accountId String
+  statementKey String
+  date DateTime
+  amount Int
+  description String
+  actor String
+  createdAt DateTime @default(now())
+  @@unique([companyId,accountId,statementKey])
 }

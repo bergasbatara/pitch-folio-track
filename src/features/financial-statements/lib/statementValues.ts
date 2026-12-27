@@ -8,7 +8,7 @@ export type StatementAccount = {
 
 export type StatementReport = {
   openingMovements?: Categories;
-  totals: { netCash?: number; capitalCash?: number; inventoryPurchases?: number; revenue: number; expense: number; netProfit: number };
+  totals: { netCash?: number; capitalCash?: number; inventoryAdjustments?: number; inventoryPurchases?: number; revenue: number; expense: number; netProfit: number };
   accounts: StatementAccount[];
 };
 
@@ -110,14 +110,15 @@ export function getCogsValues(report: StatementReport | null, start: Categories,
   const beginningInventory = start.inventory;
   const endingInventory = end.inventory;
   const openingInventory = report?.openingMovements?.inventory ?? 0;
-  const impliedCogs = beginningInventory + openingInventory + purchasedValue - endingInventory;
+  const adjustments = report?.totals.inventoryAdjustments ?? 0;
+  const impliedCogs = adjustments + beginningInventory + openingInventory + purchasedValue - endingInventory;
   const cogs = reportedCogs;
   const otherRevenue = (report?.accounts ?? []).filter(a => a.type === 'revenue' && isOtherRevenue(a))
     .reduce((total,a) => total + a.net, 0);
   const totalRevenue = (report?.totals.revenue ?? 0) - otherRevenue;
   const grossProfit = totalRevenue - cogs;
   return {
-    beginningInventory, endingInventory, purchasedValue, reportedCogs, openingInventory, impliedCogs, inventoryDifference: impliedCogs - cogs,
+    beginningInventory, endingInventory, purchasedValue, reportedCogs, openingInventory, adjustments, impliedCogs, inventoryDifference: impliedCogs - cogs,
     cogs, totalRevenue, grossProfit,
     grossProfitMargin: totalRevenue > 0 ? grossProfit / totalRevenue * 100 : 0,
   };

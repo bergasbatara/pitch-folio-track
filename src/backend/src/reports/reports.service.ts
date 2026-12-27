@@ -282,6 +282,7 @@ export class ReportsService {
     };
 
     const openingLines: AccountSummary[] = [];
+    let inventoryAdjustments = 0;
     let inventoryPurchases = 0;
     const purchaseSources = new Set(["purchase", "payable", "purchase_return", "purchase_cancellation", "payable_return", "payable_cancellation"]);
     const cashByEntry = new Map<string, number>();
@@ -295,7 +296,10 @@ export class ReportsService {
       const debit = Number(line.debit ?? 0);
       const credit = Number(line.credit ?? 0);
       const account = line.account;
-      if (line.entry?.source === "opening_balance_item_le") {
+      if (account.code === DEFAULT_ACCOUNT_CODES.inventory && ["stock_gain", "stock_loss"].includes(line.entry?.source ?? "")) {
+        inventoryAdjustments += debit - credit;
+      }
+      if (line.entry?.source === "opening_balance_item_le" || line.entry?.source === "opening_product") {
         openingLines.push({ ...account, debit, credit, net: debit - credit });
       }
       if (account.code === DEFAULT_ACCOUNT_CODES.inventory && purchaseSources.has(line.entry?.source ?? "")) {
@@ -367,7 +371,7 @@ export class ReportsService {
         receivableChange,
         payableChange,
         inventoryValue: balanceCategories.inventory,
-        inventoryPurchases,
+        inventoryPurchases, inventoryAdjustments,
         capitalCash,
       },
       openingMovements: this.buildBalanceCategories(openingLines, 0),

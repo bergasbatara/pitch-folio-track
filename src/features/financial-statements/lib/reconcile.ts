@@ -59,7 +59,7 @@ export function reconcile({report, opening, closing}: Snapshot, entries: Journal
     },
     HPP: {
       'Persediaan awal': cost.beginningInventory, 'Pencatatan saldo awal': cost.openingInventory,
-      'Pembelian neto': cost.purchasedValue, 'Persediaan akhir': cost.endingInventory,
+      'Pembelian neto': cost.purchasedValue, 'Penyesuaian stok': cost.adjustments, 'Persediaan akhir': cost.endingInventory,
       'HPP menurut mutasi': cost.impliedCogs, 'HPP jurnal': cost.reportedCogs,
     },
     'Neraca saldo': {

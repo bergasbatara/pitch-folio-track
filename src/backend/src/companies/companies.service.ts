@@ -52,7 +52,7 @@ export class CompaniesService {
     if (!membership) {
       throw new NotFoundException("No company found for user");
     }
-    return membership.company;
+    return {...membership.company, role: membership.role};
   }
 
   async getCompany(userId: string, companyId: string) {

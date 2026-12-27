@@ -50,6 +50,7 @@ export class ProductsService {
       const product = await tx.product.create({ data: {
         companyId, code, name: dto.name.trim(), type: dto.type, unit: dto.unit, buyPrice: dto.buyPrice,
         price: dto.price, stock, inventoryValue: value, inventoryAsOf: stock ? date : null,
+        stockEvents: stock ? {create: {date, reason: "Stok awal", quantity: stock, balance: stock, valueChange: value, value, actor: userId}} : undefined,
       } });
       await postInventory(tx, companyId, product.id, date, value, "opening_product", "Stok awal " + product.name);
       return product;
@@ -103,6 +104,7 @@ export class ProductsService {
       throw new NotFoundException("Product not found");
     }
     if (existing.stock) throw new BadRequestException("Produk masih memiliki stok");
+    if (await this.prisma.stockEvent.count({where: {productId}})) throw new BadRequestException("Produk memiliki riwayat stok");
     await this.prisma.product.delete({ where: { id: productId, companyId, stock: 0, purchases: { none: {} }, sales: { none: {} } } });
     return { success: true };
   }

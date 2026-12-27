@@ -276,3 +276,8 @@
   }
   [role="dialog"] form input, [role="dialog"] form select { min-width: 0; }
 }
+
+@media print {
+  body:has(.invoice-print) > :not(.invoice-print), .invoice-print > button { display: none !important; }
+  body .invoice-print { position: static !important; transform: none !important; width: 100%; max-width: none; max-height: none; overflow: visible; box-shadow: none; border: none; }
+}

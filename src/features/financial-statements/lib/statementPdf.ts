@@ -275,6 +275,7 @@ export function createCompleteStatementPdf(company: string, dates: ComparativeDa
     writeSection(doc, company, 'Lampiran Harga Pokok Penjualan', dates, [
       cogsRow('Persediaan Awal', 'beginningInventory'),
       cogsRow('Pencatatan saldo awal', 'openingInventory'),
+      cogsRow('Penyesuaian stok', 'adjustments'),
       cogsRow('Pembelian Bersih', 'purchasedValue'),
       cogsRow('Persediaan Akhir', 'endingInventory'),
       ...(cogs.reportedCogs || previousCogs.reportedCogs ? [cogsRow('HPP dari Jurnal Beban', 'reportedCogs')] : []),

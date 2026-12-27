@@ -91,7 +91,7 @@ export class PurchasesService {
       const taxRate = taxCode?.rate ?? 0;
       const taxAmount = this.calculateTaxAmount(subtotalCost, taxRate);
 
-      const inventoryCost = product ? await changeInventory(tx, companyId, product.id, effectiveDate, dto.quantity, subtotalCost) : null;
+      const inventoryCost = product ? await changeInventory(tx, companyId, product.id, effectiveDate, dto.quantity, subtotalCost, documentNumber, userId) : null;
       const purchase = await tx.purchase.create({
         data: {
           companyId,
@@ -305,7 +305,7 @@ export class PurchasesService {
         if (purchase.inventoryCost == null && purchase.product?.type !== "jasa") {
           throw new BadRequestException("Verifikasi biaya pembelian lama sebelum retur");
         }
-        await changeInventory(tx, companyId, purchase.productId, correctionDate, -purchase.quantity, -(purchase.inventoryCost ?? 0));
+        await changeInventory(tx, companyId, purchase.productId, correctionDate, -purchase.quantity, -(purchase.inventoryCost ?? 0), "Koreksi " + (purchase.documentNumber ?? "pembelian"), userId);
       }
 
       const correction = await tx.purchase.create({

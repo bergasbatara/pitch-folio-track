@@ -71,7 +71,7 @@ export class SalesService {
       const contact = await resolveContact(tx, companyId, "customer", dto.customerId, settlementType !== "cash");
       const dueDate = paymentDeadline(settlementType, effectiveDate, dto.dueDate);
       const documentNumber = await nextDocumentNumber(tx, companyId, "INV", effectiveDate);
-      const costOfGoods = await changeInventory(tx, companyId, product.id, effectiveDate, -dto.quantity);
+      const costOfGoods = await changeInventory(tx, companyId, product.id, effectiveDate, -dto.quantity, undefined, documentNumber, userId);
       const sale = await tx.sale.create({
         data: {
           companyId,
@@ -247,7 +247,7 @@ export class SalesService {
       }
 
       if (sale.costOfGoods != null) {
-        await changeInventory(tx, companyId, sale.productId, correctionDate, sale.quantity, sale.costOfGoods);
+        await changeInventory(tx, companyId, sale.productId, correctionDate, sale.quantity, sale.costOfGoods, "Koreksi " + (sale.documentNumber ?? "penjualan"), userId);
       } else if (sale.product.type !== "jasa") {
         throw new BadRequestException("Verifikasi HPP transaksi lama sebelum retur");
       }

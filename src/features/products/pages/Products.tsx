@@ -39,8 +39,8 @@ export default function Products() {
   };
 
   const totalProducts = products.length;
-  const lowStockProducts = products.filter(p => p.stock < 10 && p.stock > 0).length;
-  const outOfStockProducts = products.filter(p => p.stock === 0).length;
+  const lowStockProducts = products.filter(p => p.type !== 'jasa' && p.stock <= (p.minimumStock ?? 10) && p.stock > 0).length;
+  const outOfStockProducts = products.filter(p => p.type !== 'jasa' && p.stock === 0).length;
 
   return (
     <MainLayout>
@@ -55,7 +55,7 @@ export default function Products() {
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           <StatCard icon={Package} tone="primary" label="Total Produk" value={totalProducts} hint="Produk dalam katalog" />
-          <StatCard icon={AlertTriangle} tone="warning" label="Stok Rendah" value={lowStockProducts} hint="Stok di bawah 10" />
+          <StatCard icon={AlertTriangle} tone="warning" label="Stok Rendah" value={lowStockProducts} hint="Stok mencapai batas minimum" />
           <StatCard icon={XCircle} tone="destructive" label="Stok Habis" value={outOfStockProducts} hint="Perlu segera diisi ulang" />
         </div>
 
